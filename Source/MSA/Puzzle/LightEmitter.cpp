@@ -13,8 +13,14 @@ ALightEmitter::ALightEmitter()
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	SetRootComponent(SceneRoot);
 
+	//좌우 회전 담당 축
+	AimPivot = CreateDefaultSubobject<USceneComponent>(TEXT("AimPivot"));
+	AimPivot->SetupAttachment(SceneRoot);
+
+
+	//AimPivot 회전하면 빛 발사 위치 방향 변경
 	BeamOrigin = CreateDefaultSubobject<UArrowComponent>(TEXT("BeamOrigin"));
-	BeamOrigin->SetupAttachment(SceneRoot);
+	BeamOrigin->SetupAttachment(AimPivot);
 
 }
 
@@ -22,9 +28,32 @@ void ALightEmitter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
+	//발사 방향 먼저 변경
+	UpdateAim(DeltaTime);
+
 	//매프레임 현재 위치와 방향을 기준으로 경오 계산
 	UpdateBeam();
 
+}
+
+void ALightEmitter::BeginControl()
+{
+	TurnInput = 0.f;
+	bIsControlled = true;
+}
+
+void ALightEmitter::EndControl()
+{
+	TurnInput = 0.f;
+	bIsControlled = false;
+}
+
+void ALightEmitter::SetTurnInput(float Value)
+{
+	//조작 중일때만 입력 저장
+	TurnInput = bIsControlled 
+		? FMath::Clamp(Value, -1.f, 1.f) 
+		: 0.f;
 }
 
 void ALightEmitter::UpdateBeam()
@@ -72,5 +101,28 @@ void ALightEmitter::UpdateBeam()
 		}
 	}
 	
+}
+
+void ALightEmitter::UpdateAim(float DeltaTime)
+{
+	//조작중이 아니거나 회전축이 없으면 return
+	if (!bIsControlled || !AimPivot)
+	{
+		return;
+	}
+
+	//입력이 없으면 현재 방향 유지
+	if (FMath::IsNearlyZero(TurnInput))
+	{
+		return;
+	}
+
+	//회전
+	const float YawDelta = TurnInput * RotationSpeed * DeltaTime;
+
+	//회전 각도 제한
+	CurrentYaw = FMath::Clamp(CurrentYaw + YawDelta, -MaxLeftAngle, MaxRightAngle);
+
+	AimPivot->SetRelativeRotation(FRotator(0.f, CurrentYaw, 0.f));
 }
 
