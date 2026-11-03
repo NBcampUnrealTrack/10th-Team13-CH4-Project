@@ -1,26 +1,41 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "LightReceiver.generated.h"
 
+class USceneComponent;
+class UStaticMeshComponent;
+
 UCLASS()
 class MSA_API ALightReceiver : public AActor
 {
 	GENERATED_BODY()
 	
-public:	
-	// Sets default values for this actor's properties
+public:
 	ALightReceiver();
 
-protected:
-	// Called when the game starts or when spawned
-	virtual void BeginPlay() override;
+	//발사기가 비추기 시작 및 벗어날때 호출
+	void SetLightSource(AActor* Source, bool bReceiving);
 
-public:	
-	// Called every frame
-	virtual void Tick(float DeltaTime) override;
+protected:
+  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Receiver")
+  TObjectPtr<USceneComponent> SceneRoot;
+
+  //빛의 충돌 검사 메시
+  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Receiver")
+  TObjectPtr<UStaticMeshComponent> ReceiverMesh;
+
+  //현재 빛을 받고 있는 상태인가
+  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Receiver")
+  bool bIsActive = false;
+
+  //연출 이벤트
+  UFUNCTION(BlueprintImplementableEvent, Category = "Receiver",
+    meta = (DisplayName = "On Activation Changed"))
+  void OnActivationChanged(bool bNewActive);
+
+public:
+  TSet<TWeakObjectPtr<AActor>> LightSources;
 
 };

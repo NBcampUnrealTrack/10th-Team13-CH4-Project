@@ -5,6 +5,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "LightMirror.h"
+#include "LightReceiver.h"
 
 ALightEmitter::ALightEmitter()
 {
@@ -60,10 +61,14 @@ void ALightEmitter::SetTurnInput(float Value)
 void ALightEmitter::UpdateBeam()
 {
 	UWorld* World = GetWorld();
+
 	if (!World || !BeamOrigin)
 	{
+		UpdateReceiver(nullptr);
 		return;
 	}
+
+	ALightReceiver* CurrentReceiver = nullptr;
 
 	//발사기 시작
 	FVector Start = BeamOrigin->GetComponentLocation();
@@ -116,6 +121,12 @@ void ALightEmitter::UpdateBeam()
 			break;
 		}
 
+		if (ALightReceiver* Receiver = Cast<ALightReceiver>(Hit.GetActor()))
+		{
+			CurrentReceiver = Receiver;
+			break;
+		}
+
 		//이동한 거리를 전체거리에서 차감
 		RemainingDistance -= FVector::Distance(Start, BeamEnd);
 
@@ -144,6 +155,8 @@ void ALightEmitter::UpdateBeam()
 		Start = BeamEnd + Direction * Offset;
 		RemainingDistance -= Offset;
 	}
+	
+	UpdateReceiver(CurrentReceiver);
 }
 
 void ALightEmitter::UpdateAim(float DeltaTime)
@@ -167,5 +180,37 @@ void ALightEmitter::UpdateAim(float DeltaTime)
 	CurrentYaw = FMath::Clamp(CurrentYaw + YawDelta, -MaxLeftAngle, MaxRightAngle);
 
 	AimPivot->SetRelativeRotation(FRotator(0.f, CurrentYaw, 0.f));
+}
+
+void ALightEmitter::UpdateReceiver(ALightReceiver* CurrentReceiver)
+{
+	ALightReceiver* OldReceiver = PreviousReceiver.Get();
+
+	if (OldReceiver == CurrentReceiver)
+	{
+		return;
+	}
+
+	//이탈 알림
+	PreviousReceiver = CurrentReceiver;
+
+	if (OldReceiver)
+	{
+		OldReceiver->SetLightSource(this, false);
+	}
+
+	//도달 알림
+	if (CurrentReceiver)
+	{
+		CurrentReceiver->SetLightSource(this, true);
+	}
+}
+
+void ALightEmitter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// 발사기가 삭제되거나 레벨에서 제거될 때도 빛 이탈을 전달합니다.
+	UpdateReceiver(nullptr);
+
+	Super::EndPlay(EndPlayReason);
 }
 
