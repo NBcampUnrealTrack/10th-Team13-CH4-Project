@@ -12,10 +12,14 @@
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
 #include "Math/RotationMatrix.h"
+#include "DrawDebugHelpers.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SceneComponent.h"
+#include "Components/SpotLightComponent.h"
 
 AArukielCharacter::AArukielCharacter()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationRoll = false;
@@ -25,6 +29,36 @@ AArukielCharacter::AArukielCharacter()
 	FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
 	FirstPersonCamera->SetRelativeLocation(CameraOffset);
 	FirstPersonCamera->bUsePawnControlRotation = true;
+
+	// 1. 지팡이 메시 생성
+	WandMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WandMesh"));
+	WandMesh->SetupAttachment(FirstPersonCamera);
+
+	// 카메라 기준 오른쪽 아래에 지팡이 배치
+	WandMesh->SetRelativeLocation(FVector(35.0f, 20.0f, -20.0f));
+	WandMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WandMesh->SetCastShadow(false);
+
+	// 2. 지팡이 끝 위치 생성
+	LightOrigin = CreateDefaultSubobject<USceneComponent>(TEXT("LightOrigin"));
+	LightOrigin->SetupAttachment(WandMesh);
+
+	// 임시 위치. 실제 지팡이 에셋에 맞게 조절
+	LightOrigin->SetRelativeLocation(FVector(30.0f, 0.0f, 0.0f));
+
+	// 3. SpotLight 생성
+	LightMagicSpotLight = CreateDefaultSubobject<USpotLightComponent>(
+		TEXT("LightMagicSpotLight")
+	);
+	LightMagicSpotLight->SetupAttachment(LightOrigin);
+
+	LightMagicSpotLight->SetIntensity(20000.0f);
+	LightMagicSpotLight->SetAttenuationRadius(1500.0f);
+	LightMagicSpotLight->SetInnerConeAngle(10.0f);
+	LightMagicSpotLight->SetOuterConeAngle(20.0f);
+
+	// 시작할 때는 빛 꺼짐
+	LightMagicSpotLight->SetVisibility(false);
 }
 
 void AArukielCharacter::OnConstruction(const FTransform& Transform)
@@ -61,6 +95,18 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	EnhancedInput->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AArukielCharacter::Move);
 	EnhancedInput->BindAction(LookAction, ETriggerEvent::Triggered, this, &AArukielCharacter::Look);
 
+	if (InteractAction){
+		EnhancedInput->BindAction(InteractAction, ETriggerEvent::Started, this, &AArukielCharacter::Interact);
+	}
+
+	if (LightMagicAction){
+		EnhancedInput->BindAction(LightMagicAction, ETriggerEvent::Started, this, &AArukielCharacter::StartLightMagic);
+
+		EnhancedInput->BindAction(LightMagicAction, ETriggerEvent::Completed, this, &AArukielCharacter::StopLightMagic);
+
+		EnhancedInput->BindAction(LightMagicAction, ETriggerEvent::Canceled, this, &AArukielCharacter::StopLightMagic);
+	}
+
 	if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
 	{
 		InputSubsystem->AddMappingContext(PlayerMappingContext, 0);
@@ -91,6 +137,19 @@ void AArukielCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+void AArukielCharacter::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	if (!IsLocallyControlled()){
+		return;
+	}
+
+	if (bIsLightMagicActive){
+		CheckLightMagicHit();
+	}
+}
+
 void AArukielCharacter::Move(const FInputActionValue& Value)
 {
 	if (!IsLocallyControlled() || !Controller)
@@ -116,4 +175,145 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 	const FVector2D Input = Value.Get<FVector2D>();
 	AddControllerYawInput(Input.X);
 	AddControllerPitchInput(Input.Y);
+}
+
+void AArukielCharacter::Interact(){
+
+	if (!IsLocallyControlled() || !FirstPersonCamera){
+		return;
+	}
+
+	// 1. 카메라 위치
+	FVector Start = FirstPersonCamera->GetComponentLocation();
+
+	// 2. 카메라가 바라보는 방향
+	FVector Forward = FirstPersonCamera->GetForwardVector();
+
+	// 3. Line Trace 종료 위치 (300cm)
+	FVector End = Start + (Forward * 300.0f);
+
+	// 4. 충돌 결과 저장
+	FHitResult HitResult;
+
+	// 5. 자기 자신은 충돌 검사에서 제외
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+
+	// 6. Line Trace 실행
+	bool bHit = GetWorld()->LineTraceSingleByChannel(
+		HitResult,
+		Start,
+		End,
+		ECC_Visibility,
+		Params
+	);
+
+	// 7. 디버그 선 표시
+	DrawDebugLine(
+		GetWorld(),
+		Start,
+		End,
+		bHit ? FColor::Green : FColor::Red,
+		false,
+		2.0f,
+		0,
+		2.0f
+	);
+
+	// 8. 감지된 액터 확인
+	if (bHit && HitResult.GetActor())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Hit Actor: %s"),
+			*HitResult.GetActor()->GetName()
+		);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No Actor Hit"));
+	}
+}
+
+void AArukielCharacter::StartLightMagic(){
+	bIsLightMagicActive = true;
+
+	if (LightMagicSpotLight){
+		LightMagicSpotLight->SetVisibility(true);
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Light Magic Started!"));
+}
+
+void AArukielCharacter::StopLightMagic(){
+	bIsLightMagicActive = false;
+
+	if (LightMagicSpotLight){
+		LightMagicSpotLight->SetVisibility(false);
+	}
+
+	if (AActor* PreviousActor = PreviousLightHitActor.Get()){
+		
+		UE_LOG(LogTemp, Warning, TEXT("Light Exit: %s"), *PreviousActor->GetName());
+	}
+
+	PreviousLightHitActor.Reset();
+
+	UE_LOG(LogTemp, Warning, TEXT("Light Magic Stopped!"));
+}
+
+void AArukielCharacter::CheckLightMagicHit(){
+
+	if (!LightOrigin || !GetWorld()){
+		return;
+	}
+
+	FVector Start = LightOrigin->GetComponentLocation();
+	FVector Forward = LightOrigin->GetForwardVector();
+	FVector End = Start + Forward * 1000.0f;
+
+	FHitResult HitResult;
+
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+
+	bool bHit = GetWorld()->LineTraceSingleByChannel(
+		HitResult,
+		Start,
+		End,
+		ECC_Visibility,
+		Params
+	);
+
+	DrawDebugLine(
+		GetWorld(),
+		Start,
+		End,
+		bHit ? FColor::Green : FColor::Red,
+		false,
+		0.0f,
+		0,
+		2.0f
+	);
+
+	AActor* CurrentHitActor = bHit ? HitResult.GetActor() : nullptr;
+	AActor* PreviousActor = PreviousLightHitActor.Get();
+
+	// 이전에 감지한 액터와 현재 액터가 같다면 추가 처리하지 않음
+	if (CurrentHitActor == PreviousActor){
+		return;
+	}
+
+	// 이전 액터에서 빛이 벗어남
+	if (PreviousActor){
+		UE_LOG(LogTemp, Warning, TEXT("Light Exit: %s"), *PreviousActor->GetName());
+	}
+
+	// 새로운 액터에 빛이 닿음
+	if (CurrentHitActor){
+		UE_LOG(LogTemp, Warning, TEXT("Light Enter: %s"), *CurrentHitActor->GetName());
+	}
+
+	PreviousLightHitActor = CurrentHitActor;
 }
