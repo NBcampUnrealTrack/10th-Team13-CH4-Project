@@ -8,6 +8,12 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
+class UStaticMeshComponent;
+class USceneComponent;
+class USpotLightComponent;
+
+//빛 발사기 조작 클래스 전방 선언
+class ALightEmitter;
 
 UCLASS()
 class MSA_API AArukielCharacter : public ACharacter
@@ -21,6 +27,8 @@ public:
 	virtual void BeginPlay() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	virtual void Tick(float DeltaTime) override;
 
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
@@ -47,7 +55,55 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
 	TObjectPtr<UInputAction> LookAction;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
+	TObjectPtr<UInputAction> InteractAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
+	TObjectPtr<UInputAction> LightMagicAction;
+
+	// 마법 지팡이 메시
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|LightMagic")
+	TObjectPtr<UStaticMeshComponent> WandMesh;
+
+	// 지팡이 끝 빛 발사 위치
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|LightMagic")
+	TObjectPtr<USceneComponent> LightOrigin;
+
+	// 지팡이에서 나오는 빛
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|LightMagic")
+	TObjectPtr<USpotLightComponent> LightMagicSpotLight;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
+	TObjectPtr<UInputAction> ExitInspectAction;
+
 private:
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
+	void Interact();
+
+	bool bIsLightMagicActive = false;
+
+	void StartLightMagic();
+	void StopLightMagic();
+
+	void CheckLightMagicHit();
+	TWeakObjectPtr<AActor> PreviousLightHitActor;
+
+	//발사기 참조
+	TWeakObjectPtr<ALightEmitter> ControlledEmitter;
+
+	//이동하거나 입력이 취소되면 회전 멈춤
+	void StopMoveInput(const FInputActionValue& Value);
+
+	//발사기 조작을 종료하고 참조정리
+	void StopEmitterControl();
+
+	// 현재 조사 중인지 확인
+	bool bIsInspecting = false;
+
+	// 조사 시작
+	void StartInspect();
+
+	// 조사 종료
+	void StopInspect();
 };
