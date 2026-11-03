@@ -266,43 +266,34 @@ void AArukielCharacter::Interact() {
 	);
 
 	// 8. 감지된 액터 확인
-	if (bHit && HitResult.GetActor())
-	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Hit Actor: %s"),
-			*HitResult.GetActor()->GetName()
-		);
+	if (bHit && HitResult.GetActor()){
 
-		//기존 상호작용 액터가 발사기인지 확인
-		if (ALightEmitter* Emitter = Cast<ALightEmitter>(HitResult.GetActor()))
-		{
-			//회전 입력을 전달 대상 저장
+		AActor* HitActor = HitResult.GetActor();
+
+		UE_LOG(LogTemp, Warning, TEXT("Hit Actor: %s"), *HitActor->GetName());
+
+		// 1. 영사기인지 확인
+		if (ALightEmitter* Emitter = Cast<ALightEmitter>(HitActor)){
+
 			ControlledEmitter = Emitter;
 
-			//이동중 상호작용시 캐릭터 멈추기
 			GetCharacterMovement()->StopMovementImmediately();
 			ConsumeMovementInputVector();
 
-			//발사기가 회전 입력을 받을수 있게 전환
 			Emitter->BeginControl();
+			return;
+		}
+
+		// 2. 조사 가능한 오브젝트인지 확인
+		if (HitActor->ActorHasTag(TEXT("Inspectable"))){
+			CurrentInspectActor = HitActor;
+
+			StartInspect();
+			return;
 		}
 	}
-	else
-	{
+	else{
 		UE_LOG(LogTemp, Warning, TEXT("No Actor Hit"));
-
-		if (bHit && HitResult.GetActor()) {
-			AActor* HitActor = HitResult.GetActor();
-
-			if (HitActor->ActorHasTag(TEXT("Inspectable"))) {
-				StartInspect();
-			}
-			else {
-				UE_LOG(LogTemp, Warning, TEXT("Hit Actor: %s"), *HitActor->GetName());
-			}
-		}
 	}
 }
 
@@ -413,13 +404,12 @@ void AArukielCharacter::StopEmitterControl()
 	ControlledEmitter.Reset();
 }
 
-  
 void AArukielCharacter::StartInspect(){
 	if (bIsInspecting){
 		return;
 	}
 
-	// 빛 마법을 사용 중이라면 종료
+	// 빛 마법 사용 중이라면 종료
 	if (bIsLightMagicActive){
 		StopLightMagic();
 	}
@@ -427,14 +417,31 @@ void AArukielCharacter::StartInspect(){
 	bIsInspecting = true;
 
 	UE_LOG(LogTemp, Warning, TEXT("Inspect Mode Started!"));
+
+	// 현재 조사 대상 확인
+	if (AActor* InspectActor = CurrentInspectActor.Get()){
+
+		UE_LOG(LogTemp, Warning, TEXT("Inspect Target: %s"), *InspectActor->GetName());
+
+		// 블루프린트에 조사 시작 알림
+		OnInspectStarted(InspectActor);
+	}
 }
 
-void AArukielCharacter::StopInspect(){
-	if (!bIsInspecting){
+void AArukielCharacter::StopInspect()
+{
+	if (!bIsInspecting)
+	{
 		return;
 	}
 
 	bIsInspecting = false;
+
+	// 현재 조사 대상 참조 해제
+	CurrentInspectActor.Reset();
+
+	// 블루프린트에 조사 종료 알림
+	OnInspectEnded();
 
 	UE_LOG(LogTemp, Warning, TEXT("Inspect Mode Stopped!"));
 }

@@ -29,6 +29,14 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	virtual void Tick(float DeltaTime) override;
+	
+	// 조사 시작 시 블루프린트에 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Inspect")
+	void OnInspectStarted(AActor* InspectActor);
+
+	// 조사 종료 시 블루프린트에 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Inspect")
+	void OnInspectEnded();
 
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
@@ -100,6 +108,9 @@ private:
 
 	// 현재 조사 중인지 확인
 	bool bIsInspecting = false;
+
+	// 현재 조사하고 있는 오브젝트 저장
+	TWeakObjectPtr<AActor> CurrentInspectActor;
 
 	// 조사 시작
 	void StartInspect();
