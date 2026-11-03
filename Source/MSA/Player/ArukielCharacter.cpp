@@ -211,13 +211,13 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 	AddControllerPitchInput(Input.Y);
 }
 
-void AArukielCharacter::Interact(){
+void AArukielCharacter::Interact() {
 
-	if (bIsInspecting){
+	if (bIsInspecting) {
 		return;
 	}
 
-	if (!IsLocallyControlled() || !FirstPersonCamera){
+	if (!IsLocallyControlled() || !FirstPersonCamera) {
 		return;
 	}
 
@@ -264,7 +264,7 @@ void AArukielCharacter::Interact(){
 		0,
 		2.0f
 	);
-  
+
 	// 8. 감지된 액터 확인
 	if (bHit && HitResult.GetActor())
 	{
@@ -292,15 +292,16 @@ void AArukielCharacter::Interact(){
 	else
 	{
 		UE_LOG(LogTemp, Warning, TEXT("No Actor Hit"));
-    
-	if (bHit && HitResult.GetActor()){
-		AActor* HitActor = HitResult.GetActor();
 
-		if (HitActor->ActorHasTag(TEXT("Inspectable"))){
-			StartInspect();
-		}
-		else{
-			UE_LOG(LogTemp, Warning, TEXT("Hit Actor: %s"), *HitActor->GetName());
+		if (bHit && HitResult.GetActor()) {
+			AActor* HitActor = HitResult.GetActor();
+
+			if (HitActor->ActorHasTag(TEXT("Inspectable"))) {
+				StartInspect();
+			}
+			else {
+				UE_LOG(LogTemp, Warning, TEXT("Hit Actor: %s"), *HitActor->GetName());
+			}
 		}
 	}
 }
@@ -410,6 +411,8 @@ void AArukielCharacter::StopEmitterControl()
 
 	//다시 캐릭터 이동으로 처리
 	ControlledEmitter.Reset();
+}
+
   
 void AArukielCharacter::StartInspect(){
 	if (bIsInspecting){
