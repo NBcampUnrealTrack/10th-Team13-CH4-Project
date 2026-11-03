@@ -6,6 +6,7 @@
 #include "MSAPlayerState.generated.h"
 
 
+
 UCLASS()
 class MSA_API AMSAPlayerState : public APlayerState
 {
@@ -14,9 +15,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Player|World")
 	EPlayerWorld GetPlayerWorld() const;
 	void SetPlayerWorld(EPlayerWorld NewWorld);
+
+	virtual void GetLifetimeReplicatedProps(
+		TArray<FLifetimeProperty>& OutLifetimeProps
+	) const override;
 	
 private:
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|World",meta = (AllowPrivateAccess = "true"))
+	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "Player|World", meta = (AllowPrivateAccess = "true"))
 	EPlayerWorld PlayerWorld = EPlayerWorld::Unassigned;
 
 

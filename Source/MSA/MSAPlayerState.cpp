@@ -1,4 +1,5 @@
 #include "MSAPlayerState.h"
+#include "Net/UnrealNetwork.h"
 
 EPlayerWorld AMSAPlayerState::GetPlayerWorld()const
 {
@@ -12,4 +13,11 @@ void AMSAPlayerState::SetPlayerWorld(EPlayerWorld NewWorld)
 	}
 
 	PlayerWorld = NewWorld;
+}
+
+void AMSAPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps)const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AMSAPlayerState, PlayerWorld);
 }
