@@ -70,6 +70,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|LightMagic")
 	TObjectPtr<USpotLightComponent> LightMagicSpotLight;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
+	TObjectPtr<UInputAction> ExitInspectAction;
+
 private:
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
@@ -82,4 +85,13 @@ private:
 
 	void CheckLightMagicHit();
 	TWeakObjectPtr<AActor> PreviousLightHitActor;
+
+	// 현재 조사 중인지 확인
+	bool bIsInspecting = false;
+
+	// 조사 시작
+	void StartInspect();
+
+	// 조사 종료
+	void StopInspect();
 };

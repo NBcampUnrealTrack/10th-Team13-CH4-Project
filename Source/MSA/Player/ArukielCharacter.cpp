@@ -107,6 +107,10 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		EnhancedInput->BindAction(LightMagicAction, ETriggerEvent::Canceled, this, &AArukielCharacter::StopLightMagic);
 	}
 
+	if (ExitInspectAction){
+		EnhancedInput->BindAction(ExitInspectAction, ETriggerEvent::Started, this, &AArukielCharacter::StopInspect);
+	}
+
 	if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
 	{
 		InputSubsystem->AddMappingContext(PlayerMappingContext, 0);
@@ -152,7 +156,7 @@ void AArukielCharacter::Tick(float DeltaTime)
 
 void AArukielCharacter::Move(const FInputActionValue& Value)
 {
-	if (!IsLocallyControlled() || !Controller)
+	if (!IsLocallyControlled() || !Controller || bIsInspecting)
 	{
 		return;
 	}
@@ -167,7 +171,7 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 
 void AArukielCharacter::Look(const FInputActionValue& Value)
 {
-	if (!IsLocallyControlled() || !Controller)
+	if (!IsLocallyControlled() || !Controller || bIsInspecting)
 	{
 		return;
 	}
@@ -178,6 +182,10 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 }
 
 void AArukielCharacter::Interact(){
+
+	if (bIsInspecting){
+		return;
+	}
 
 	if (!IsLocallyControlled() || !FirstPersonCamera){
 		return;
@@ -220,23 +228,24 @@ void AArukielCharacter::Interact(){
 		2.0f
 	);
 
-	// 8. 감지된 액터 확인
-	if (bHit && HitResult.GetActor())
-	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Hit Actor: %s"),
-			*HitResult.GetActor()->GetName()
-		);
-	}
-	else
-	{
-		UE_LOG(LogTemp, Warning, TEXT("No Actor Hit"));
+	if (bHit && HitResult.GetActor()){
+		AActor* HitActor = HitResult.GetActor();
+
+		if (HitActor->ActorHasTag(TEXT("Inspectable"))){
+			StartInspect();
+		}
+		else{
+			UE_LOG(LogTemp, Warning, TEXT("Hit Actor: %s"), *HitActor->GetName());
+		}
 	}
 }
 
 void AArukielCharacter::StartLightMagic(){
+
+	if (bIsInspecting){
+		return;
+	}
+
 	bIsLightMagicActive = true;
 
 	if (LightMagicSpotLight){
@@ -316,4 +325,29 @@ void AArukielCharacter::CheckLightMagicHit(){
 	}
 
 	PreviousLightHitActor = CurrentHitActor;
+}
+
+void AArukielCharacter::StartInspect(){
+	if (bIsInspecting){
+		return;
+	}
+
+	// 빛 마법을 사용 중이라면 종료
+	if (bIsLightMagicActive){
+		StopLightMagic();
+	}
+
+	bIsInspecting = true;
+
+	UE_LOG(LogTemp, Warning, TEXT("Inspect Mode Started!"));
+}
+
+void AArukielCharacter::StopInspect(){
+	if (!bIsInspecting){
+		return;
+	}
+
+	bIsInspecting = false;
+
+	UE_LOG(LogTemp, Warning, TEXT("Inspect Mode Stopped!"));
 }
