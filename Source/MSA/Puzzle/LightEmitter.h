@@ -6,6 +6,7 @@
 
 class UArrowComponent;
 class USceneComponent;
+class ALightReceiver;
 
 UCLASS()
 class MSA_API ALightEmitter : public AActor
@@ -58,6 +59,9 @@ protected:
 		meta = (ClampMin = "0.0", ClampMax = "180.0"))
 	float MaxRightAngle = 60.0f;
 
+	//발사기가 제거될때 목표에 빛 이탈 알림
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 private:
 	//발사방향 충돌 검사 끝위치 계산
 	void UpdateBeam();
@@ -73,4 +77,18 @@ private:
 
 	//입력값과 경과 시간으로 회전
 	void UpdateAim(float DeltaTime);
+
+	TWeakObjectPtr<ALightReceiver> PreviousReceiver;
+
+	void UpdateReceiver(ALightReceiver* CurrentReceiver);
+
+	//거울 연결 
+protected:
+	//최대 반사 횟수 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Reflection", meta = (ClampMin = "0", ClampMax = "32"))
+	int32 MaxReflections = 8;
+
+	//반사 직후 같은 표면 다시 충돌하기 X
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Reflection", meta = (ClampMin = "0.01"))
+	float ReflectionOffset = 0.5f;
 };

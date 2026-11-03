@@ -4,6 +4,8 @@
 #include "Components/SceneComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "LightMirror.h"
+#include "LightReceiver.h"
 
 ALightEmitter::ALightEmitter()
 {
@@ -59,48 +61,102 @@ void ALightEmitter::SetTurnInput(float Value)
 void ALightEmitter::UpdateBeam()
 {
 	UWorld* World = GetWorld();
-	if (!World)
+
+	if (!World || !BeamOrigin)
 	{
+		UpdateReceiver(nullptr);
 		return;
 	}
 
-	const FVector Start = BeamOrigin->GetComponentLocation();
+	ALightReceiver* CurrentReceiver = nullptr;
 
-	const FVector Direction = BeamOrigin->GetForwardVector();
+	//발사기 시작
+	FVector Start = BeamOrigin->GetComponentLocation();
+	FVector Direction = BeamOrigin->GetForwardVector();
 
-	const FVector End = Start + Direction * MaxDistance;
+	//전체 길이가 MaxDistance 넘지 않게
+	float RemainingDistance = FMath::Max(0.f, MaxDistance);
 
-	//자신은 충돌 검사 제외
 	FCollisionQueryParams QueryParams;
 	QueryParams.AddIgnoredActor(this);
 
-	//충돌 지점, 방향, 충돌 액터 결과 저장
-	FHitResult Hit;
+	const int32 ReflectionLimit = FMath::Max(0, MaxReflections);
 
-	//물체 검사
-	const bool bHit = World->LineTraceSingleByChannel(
-		Hit,
-		Start,
-		End,
-		ECC_Visibility,
-		QueryParams
-	);
-
-	//충돌 했다면 표면에서 멈추고 아니면 최대거리까지 표시
-	const FVector BeamEnd = bHit ? Hit.ImpactPoint : End;
-
-	//디버그 표시를 꺼도 경로 계산 가능
-	if (bDrawDebug)
+	for (int32 Bounce = 0; Bounce <= ReflectionLimit; ++Bounce)
 	{
-		DrawDebugLine(World, Start, BeamEnd, FColor::Red, false, -1.f, 0, 2.f);
-
-		//충돌한 경우 충돌 위치 노란색 표시
-		if (bHit)
+		if (RemainingDistance <= KINDA_SMALL_NUMBER)
 		{
-			DrawDebugSphere(World, BeamEnd, 8.f, 12, FColor::Yellow, false, -1.f);
+			break;
 		}
+
+		const FVector End = Start + Direction * RemainingDistance;
+
+		FHitResult Hit;
+
+		const bool bHit = World->LineTraceSingleByChannel(
+			Hit,
+			Start,
+			End,
+			ECC_Visibility,
+			QueryParams);
+
+		//충돌 했다면 표면에서 멈추고 아니면 최대거리까지 표시
+		const FVector BeamEnd = bHit ? Hit.ImpactPoint : End;
+
+		//디버그 표시를 꺼도 경로 계산 가능
+		if (bDrawDebug)
+		{
+			DrawDebugLine(World, Start, BeamEnd, FColor::Red, false, -1.f, 0, 2.f);
+
+			//충돌한 위치 노란색 표시
+			if (bHit)
+			{
+				DrawDebugSphere(World, BeamEnd, 8.f, 12, FColor::Yellow, false, -1.f);
+			}
+		}
+
+		//아무것도 맞지 않으면 종료
+		if (!bHit)
+		{
+			break;
+		}
+
+		if (ALightReceiver* Receiver = Cast<ALightReceiver>(Hit.GetActor()))
+		{
+			CurrentReceiver = Receiver;
+			break;
+		}
+
+		//이동한 거리를 전체거리에서 차감
+		RemainingDistance -= FVector::Distance(Start, BeamEnd);
+
+		ALightMirror* Mirror = Cast<ALightMirror>(Hit.GetActor());
+
+		if (!Mirror || Bounce >= ReflectionLimit)
+		{
+			break;
+		}
+
+		FVector ReflectedDirection;
+
+		//거울 앞면에 맞았을때만 경로 계산
+		if (!Mirror->CalculateReflection(Direction, Hit.ImpactNormal, ReflectedDirection))
+		{
+			break;
+		}
+
+		Direction = ReflectedDirection;
+
+		//같은 표면을 다시 맞지 않게 살짝이동
+		const float Offset = FMath::Min(
+			FMath::Max(0.01f, ReflectionOffset),
+			FMath::Max(0.f, RemainingDistance)
+		);
+		Start = BeamEnd + Direction * Offset;
+		RemainingDistance -= Offset;
 	}
 	
+	UpdateReceiver(CurrentReceiver);
 }
 
 void ALightEmitter::UpdateAim(float DeltaTime)
@@ -124,5 +180,37 @@ void ALightEmitter::UpdateAim(float DeltaTime)
 	CurrentYaw = FMath::Clamp(CurrentYaw + YawDelta, -MaxLeftAngle, MaxRightAngle);
 
 	AimPivot->SetRelativeRotation(FRotator(0.f, CurrentYaw, 0.f));
+}
+
+void ALightEmitter::UpdateReceiver(ALightReceiver* CurrentReceiver)
+{
+	ALightReceiver* OldReceiver = PreviousReceiver.Get();
+
+	if (OldReceiver == CurrentReceiver)
+	{
+		return;
+	}
+
+	//이탈 알림
+	PreviousReceiver = CurrentReceiver;
+
+	if (OldReceiver)
+	{
+		OldReceiver->SetLightSource(this, false);
+	}
+
+	//도달 알림
+	if (CurrentReceiver)
+	{
+		CurrentReceiver->SetLightSource(this, true);
+	}
+}
+
+void ALightEmitter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// 발사기가 삭제되거나 레벨에서 제거될 때도 빛 이탈을 전달합니다.
+	UpdateReceiver(nullptr);
+
+	Super::EndPlay(EndPlayReason);
 }
 

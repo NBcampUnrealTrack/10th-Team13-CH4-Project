@@ -1,10 +1,11 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "LightMirror.generated.h"
+
+class USceneComponent;
+class UStaticMeshComponent;
 
 UCLASS()
 class MSA_API ALightMirror : public AActor
@@ -12,15 +13,20 @@ class MSA_API ALightMirror : public AActor
 	GENERATED_BODY()
 	
 public:	
-	// Sets default values for this actor's properties
 	ALightMirror();
 
+	//입사 방향과 충돌 표면 법선으로 반사 방향 계산 거울 뒷면에서 들어오면 false 반환
+	bool CalculateReflection(
+		const FVector& IncomingDirection,
+		const FVector& SurfaceNormal,
+		FVector& OutDirection) const;
+
 protected:
-	// Called when the game starts or when spawned
-	virtual void BeginPlay() override;
+	//거울 액터의 위치와 회전 기준
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mirror")
+	TObjectPtr<USceneComponent> SceneRoot;
 
-public:	
-	// Called every frame
-	virtual void Tick(float DeltaTime) override;
-
+	//실제 충돌 표면
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mirror")
+	TObjectPtr<UStaticMeshComponent> MirrorMesh;
 };

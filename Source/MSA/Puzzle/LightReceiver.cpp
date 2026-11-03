@@ -1,27 +1,72 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "LightReceiver.h"
 
-// Sets default values
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+
+
 ALightReceiver::ALightReceiver()
 {
- 	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false;
 
+	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
+	SetRootComponent(SceneRoot);
+
+  ReceiverMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ReceiverMesh"));
+  ReceiverMesh->SetupAttachment(SceneRoot);
+
+  ReceiverMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+  ReceiverMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+  ReceiverMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 }
 
-// Called when the game starts or when spawned
-void ALightReceiver::BeginPlay()
+void ALightReceiver::SetLightSource(AActor* Source, bool bReceiving)
 {
-	Super::BeginPlay();
-	
-}
+  if (!Source)
+  {
+    return;
+  }
 
-// Called every frame
-void ALightReceiver::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
+  const TWeakObjectPtr<AActor> SourceRef(Source);
 
+  if (bReceiving)
+  {
+    //광원
+    LightSources.Add(SourceRef);
+  }
+
+  else
+  {
+    LightSources.Remove(SourceRef);
+  }
+
+  //이미 삭제된 광원이 있다면 목록에서 정리
+  for (auto It = LightSources.CreateIterator(); It; ++It)
+  {
+    if (!It->IsValid())
+    {
+      It.RemoveCurrent();
+    }
+  }
+
+  //유효한 광원이 하나라도 있으면 활성 상태
+  const bool bNewActive = LightSources.Num() > 0;
+
+  //같은 상태라면 연출 이벤트를 다시 실행 X
+  if (bIsActive == bNewActive)
+  {
+    return;
+  }
+
+  bIsActive = bNewActive;
+
+  UE_LOG(
+    LogTemp,
+    Log,
+    TEXT("%s: Receiver %s"),
+    *GetName(),
+    bIsActive ? TEXT("Activated") : TEXT("Deactivated")
+  );
+
+  OnActivationChanged(bIsActive);
 }
 
