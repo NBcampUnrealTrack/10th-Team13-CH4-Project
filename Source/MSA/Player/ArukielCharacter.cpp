@@ -17,6 +17,8 @@
 #include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"
 
+#include "../Puzzle/LightEmitter.h"
+
 AArukielCharacter::AArukielCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -30,23 +32,23 @@ AArukielCharacter::AArukielCharacter()
 	FirstPersonCamera->SetRelativeLocation(CameraOffset);
 	FirstPersonCamera->bUsePawnControlRotation = true;
 
-	// 1. ÁöÆÎÀÌ ¸Ş½Ã »ı¼º
+	// 1. ì§€íŒ¡ì´ ë©”ì‹œ ìƒì„±
 	WandMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WandMesh"));
 	WandMesh->SetupAttachment(FirstPersonCamera);
 
-	// Ä«¸Ş¶ó ±âÁØ ¿À¸¥ÂÊ ¾Æ·¡¿¡ ÁöÆÎÀÌ ¹èÄ¡
+	// ì¹´ë©”ë¼ ê¸°ì¤€ ì˜¤ë¥¸ìª½ ì•„ë˜ì— ì§€íŒ¡ì´ ë°°ì¹˜
 	WandMesh->SetRelativeLocation(FVector(35.0f, 20.0f, -20.0f));
 	WandMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	WandMesh->SetCastShadow(false);
 
-	// 2. ÁöÆÎÀÌ ³¡ À§Ä¡ »ı¼º
+	// 2. ì§€íŒ¡ì´ ë ìœ„ì¹˜ ìƒì„±
 	LightOrigin = CreateDefaultSubobject<USceneComponent>(TEXT("LightOrigin"));
 	LightOrigin->SetupAttachment(WandMesh);
 
-	// ÀÓ½Ã À§Ä¡. ½ÇÁ¦ ÁöÆÎÀÌ ¿¡¼Â¿¡ ¸Â°Ô Á¶Àı
+	// ì„ì‹œ ìœ„ì¹˜. ì‹¤ì œ ì§€íŒ¡ì´ ì—ì…‹ì— ë§ê²Œ ì¡°ì ˆ
 	LightOrigin->SetRelativeLocation(FVector(30.0f, 0.0f, 0.0f));
 
-	// 3. SpotLight »ı¼º
+	// 3. SpotLight ìƒì„±
 	LightMagicSpotLight = CreateDefaultSubobject<USpotLightComponent>(
 		TEXT("LightMagicSpotLight")
 	);
@@ -57,7 +59,7 @@ AArukielCharacter::AArukielCharacter()
 	LightMagicSpotLight->SetInnerConeAngle(10.0f);
 	LightMagicSpotLight->SetOuterConeAngle(20.0f);
 
-	// ½ÃÀÛÇÒ ¶§´Â ºû ²¨Áü
+	// ì‹œì‘í•  ë•ŒëŠ” ë¹› êº¼ì§
 	LightMagicSpotLight->SetVisibility(false);
 }
 
@@ -95,6 +97,22 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	EnhancedInput->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AArukielCharacter::Move);
 	EnhancedInput->BindAction(LookAction, ETriggerEvent::Triggered, this, &AArukielCharacter::Look);
 
+	//ì´ë™ì…ë ¥ì´ ëë‚˜ë©´ ë°œì‚¬ê¸°ì— ë‚¨ì•„ ìˆëŠ” íšŒì „ ì…ë ¥ì„ ì œê±°
+	EnhancedInput->BindAction(
+		MoveAction,
+		ETriggerEvent::Completed,
+		this,
+		&AArukielCharacter::StopMoveInput
+	);
+
+	//ì…ë ¥ì´ ë„ì¤‘ì— ì·¨ì†Œëœ ê²½ìš°ì— ì •ì§€
+	EnhancedInput->BindAction(
+		MoveAction,
+		ETriggerEvent::Canceled,
+		this,
+		&AArukielCharacter::StopMoveInput
+	);
+
 	if (InteractAction){
 		EnhancedInput->BindAction(InteractAction, ETriggerEvent::Started, this, &AArukielCharacter::Interact);
 	}
@@ -125,6 +143,9 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 void AArukielCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	//ìºë¦­í„°ê°€ ì‚¬ë¼ì§ˆë•Œ ë°œì‚¬ê¸° íšŒì „ê°’ ì •ë¦¬
+	StopEmitterControl();
+
 	if (IsLocallyControlled() && PlayerMappingContext)
 	{
 		if (const APlayerController* LocalController = Cast<APlayerController>(GetController()))
@@ -162,6 +183,15 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 	}
 
 	const FVector2D Input = Value.Get<FVector2D>();
+
+	//ë°œì‚¬ê¸°ë¥¼ ì¡°ì‘í•˜ëŠ” ë™ì•ˆ ì¢Œìš° íšŒì „ ì…ë ¥ ì „ë‹¬
+	if (ALightEmitter* Emitter = ControlledEmitter.Get())
+	{
+		Emitter->SetTurnInput(Input.X);
+
+		return;
+	}
+
 	const FRotator YawRotation(0.0f, Controller->GetControlRotation().Yaw, 0.0f);
 	const FVector Forward = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
 	const FVector Right = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
@@ -191,23 +221,30 @@ void AArukielCharacter::Interact(){
 		return;
 	}
 
-	// 1. Ä«¸Ş¶ó À§Ä¡
+	//ì´ë¯¸ ë°œì‚¬ì§€ë¥¼ ì¡°ì‘ ì¤‘ì´ë¼ë©´ ìƒí˜¸ì‘ìš© í‚¤ë¡œ ì¡°ì‘ì„ ì¢…ë£Œ
+	if (ControlledEmitter.IsValid())
+	{
+		StopEmitterControl();
+		return;
+	}
+
+	// 1. ì¹´ë©”ë¼ ìœ„ì¹˜
 	FVector Start = FirstPersonCamera->GetComponentLocation();
 
-	// 2. Ä«¸Ş¶ó°¡ ¹Ù¶óº¸´Â ¹æÇâ
+	// 2. ì¹´ë©”ë¼ê°€ ë°”ë¼ë³´ëŠ” ë°©í–¥
 	FVector Forward = FirstPersonCamera->GetForwardVector();
 
-	// 3. Line Trace Á¾·á À§Ä¡ (300cm)
+	// 3. Line Trace ì¢…ë£Œ ìœ„ì¹˜ (300cm)
 	FVector End = Start + (Forward * 300.0f);
 
-	// 4. Ãæµ¹ °á°ú ÀúÀå
+	// 4. ì¶©ëŒ ê²°ê³¼ ì €ì¥
 	FHitResult HitResult;
 
-	// 5. ÀÚ±â ÀÚ½ÅÀº Ãæµ¹ °Ë»ç¿¡¼­ Á¦¿Ü
+	// 5. ìê¸° ìì‹ ì€ ì¶©ëŒ ê²€ì‚¬ì—ì„œ ì œì™¸
 	FCollisionQueryParams Params;
 	Params.AddIgnoredActor(this);
 
-	// 6. Line Trace ½ÇÇà
+	// 6. Line Trace ì‹¤í–‰
 	bool bHit = GetWorld()->LineTraceSingleByChannel(
 		HitResult,
 		Start,
@@ -216,7 +253,7 @@ void AArukielCharacter::Interact(){
 		Params
 	);
 
-	// 7. µğ¹ö±× ¼± Ç¥½Ã
+	// 7. ë””ë²„ê·¸ ì„  í‘œì‹œ
 	DrawDebugLine(
 		GetWorld(),
 		Start,
@@ -227,7 +264,35 @@ void AArukielCharacter::Interact(){
 		0,
 		2.0f
 	);
+  
+	// 8. ê°ì§€ëœ ì•¡í„° í™•ì¸
+	if (bHit && HitResult.GetActor())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Hit Actor: %s"),
+			*HitResult.GetActor()->GetName()
+		);
 
+		//ê¸°ì¡´ ìƒí˜¸ì‘ìš© ì•¡í„°ê°€ ë°œì‚¬ê¸°ì¸ì§€ í™•ì¸
+		if (ALightEmitter* Emitter = Cast<ALightEmitter>(HitResult.GetActor()))
+		{
+			//íšŒì „ ì…ë ¥ì„ ì „ë‹¬ ëŒ€ìƒ ì €ì¥
+			ControlledEmitter = Emitter;
+
+			//ì´ë™ì¤‘ ìƒí˜¸ì‘ìš©ì‹œ ìºë¦­í„° ë©ˆì¶”ê¸°
+			GetCharacterMovement()->StopMovementImmediately();
+			ConsumeMovementInputVector();
+
+			//ë°œì‚¬ê¸°ê°€ íšŒì „ ì…ë ¥ì„ ë°›ì„ìˆ˜ ìˆê²Œ ì „í™˜
+			Emitter->BeginControl();
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No Actor Hit"));
+    
 	if (bHit && HitResult.GetActor()){
 		AActor* HitActor = HitResult.GetActor();
 
@@ -309,17 +374,17 @@ void AArukielCharacter::CheckLightMagicHit(){
 	AActor* CurrentHitActor = bHit ? HitResult.GetActor() : nullptr;
 	AActor* PreviousActor = PreviousLightHitActor.Get();
 
-	// ÀÌÀü¿¡ °¨ÁöÇÑ ¾×ÅÍ¿Í ÇöÀç ¾×ÅÍ°¡ °°´Ù¸é Ãß°¡ Ã³¸®ÇÏÁö ¾ÊÀ½
+	// ì´ì „ì— ê°ì§€í•œ ì•¡í„°ì™€ í˜„ì¬ ì•¡í„°ê°€ ê°™ë‹¤ë©´ ì¶”ê°€ ì²˜ë¦¬í•˜ì§€ ì•ŠìŒ
 	if (CurrentHitActor == PreviousActor){
 		return;
 	}
 
-	// ÀÌÀü ¾×ÅÍ¿¡¼­ ºûÀÌ ¹ş¾î³²
+	// ì´ì „ ì•¡í„°ì—ì„œ ë¹›ì´ ë²—ì–´ë‚¨
 	if (PreviousActor){
 		UE_LOG(LogTemp, Warning, TEXT("Light Exit: %s"), *PreviousActor->GetName());
 	}
 
-	// »õ·Î¿î ¾×ÅÍ¿¡ ºûÀÌ ´êÀ½
+	// ìƒˆë¡œìš´ ì•¡í„°ì— ë¹›ì´ ë‹¿ìŒ
 	if (CurrentHitActor){
 		UE_LOG(LogTemp, Warning, TEXT("Light Enter: %s"), *CurrentHitActor->GetName());
 	}
@@ -327,12 +392,31 @@ void AArukielCharacter::CheckLightMagicHit(){
 	PreviousLightHitActor = CurrentHitActor;
 }
 
+void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
+{
+	//í‚¤ë¥¼ ë†“ì€ë’¤ ê³„ì† íšŒì „ ë°©ì§€
+	if (ALightEmitter* Emitter = ControlledEmitter.Get())
+	{
+		Emitter->SetTurnInput(0.f);
+	}
+}
+
+void AArukielCharacter::StopEmitterControl()
+{
+	if (ALightEmitter* Emitter = ControlledEmitter.Get())
+	{
+		Emitter->EndControl();
+	}
+
+	//ë‹¤ì‹œ ìºë¦­í„° ì´ë™ìœ¼ë¡œ ì²˜ë¦¬
+	ControlledEmitter.Reset();
+  
 void AArukielCharacter::StartInspect(){
 	if (bIsInspecting){
 		return;
 	}
 
-	// ºû ¸¶¹ıÀ» »ç¿ë ÁßÀÌ¶ó¸é Á¾·á
+	// ë¹› ë§ˆë²•ì„ ì‚¬ìš© ì¤‘ì´ë¼ë©´ ì¢…ë£Œ
 	if (bIsLightMagicActive){
 		StopLightMagic();
 	}
