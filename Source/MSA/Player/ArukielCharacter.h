@@ -12,7 +12,7 @@ class UStaticMeshComponent;
 class USceneComponent;
 class USpotLightComponent;
 
-//ºû ¹ß»ç±â Á¶ÀÛ Å¬·¡½º Àü¹æ ¼±¾ğ
+//ë¹› ë°œì‚¬ê¸° ì¡°ì‘ í´ë˜ìŠ¤ ì „ë°© ì„ ì–¸
 class ALightEmitter;
 
 UCLASS()
@@ -61,17 +61,20 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
 	TObjectPtr<UInputAction> LightMagicAction;
 
-	// ¸¶¹ı ÁöÆÎÀÌ ¸Ş½Ã
+	// ë§ˆë²• ì§€íŒ¡ì´ ë©”ì‹œ
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|LightMagic")
 	TObjectPtr<UStaticMeshComponent> WandMesh;
 
-	// ÁöÆÎÀÌ ³¡ ºû ¹ß»ç À§Ä¡
+	// ì§€íŒ¡ì´ ë ë¹› ë°œì‚¬ ìœ„ì¹˜
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|LightMagic")
 	TObjectPtr<USceneComponent> LightOrigin;
 
-	// ÁöÆÎÀÌ¿¡¼­ ³ª¿À´Â ºû
+	// ì§€íŒ¡ì´ì—ì„œ ë‚˜ì˜¤ëŠ” ë¹›
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|LightMagic")
 	TObjectPtr<USpotLightComponent> LightMagicSpotLight;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
+	TObjectPtr<UInputAction> ExitInspectAction;
 
 private:
 	void Move(const FInputActionValue& Value);
@@ -86,12 +89,21 @@ private:
 	void CheckLightMagicHit();
 	TWeakObjectPtr<AActor> PreviousLightHitActor;
 
-	//¹ß»ç±â ÂüÁ¶
+	//ë°œì‚¬ê¸° ì°¸ì¡°
 	TWeakObjectPtr<ALightEmitter> ControlledEmitter;
 
-	//ÀÌµ¿ÇÏ°Å³ª ÀÔ·ÂÀÌ Ãë¼ÒµÇ¸é È¸Àü ¸ØÃã
+	//ì´ë™í•˜ê±°ë‚˜ ì…ë ¥ì´ ì·¨ì†Œë˜ë©´ íšŒì „ ë©ˆì¶¤
 	void StopMoveInput(const FInputActionValue& Value);
 
-	//¹ß»ç±â Á¶ÀÛÀ» Á¾·áÇÏ°í ÂüÁ¶Á¤¸®
+	//ë°œì‚¬ê¸° ì¡°ì‘ì„ ì¢…ë£Œí•˜ê³  ì°¸ì¡°ì •ë¦¬
 	void StopEmitterControl();
+
+	// í˜„ì¬ ì¡°ì‚¬ ì¤‘ì¸ì§€ í™•ì¸
+	bool bIsInspecting = false;
+
+	// ì¡°ì‚¬ ì‹œì‘
+	void StartInspect();
+
+	// ì¡°ì‚¬ ì¢…ë£Œ
+	void StopInspect();
 };
