@@ -12,6 +12,9 @@ class UStaticMeshComponent;
 class USceneComponent;
 class USpotLightComponent;
 
+//빛 발사기 조작 클래스 전방 선언
+class ALightEmitter;
+
 UCLASS()
 class MSA_API AArukielCharacter : public ACharacter
 {
@@ -82,4 +85,13 @@ private:
 
 	void CheckLightMagicHit();
 	TWeakObjectPtr<AActor> PreviousLightHitActor;
+
+	//발사기 참조
+	TWeakObjectPtr<ALightEmitter> ControlledEmitter;
+
+	//이동하거나 입력이 취소되면 회전 멈춤
+	void StopMoveInput(const FInputActionValue& Value);
+
+	//발사기 조작을 종료하고 참조정리
+	void StopEmitterControl();
 };

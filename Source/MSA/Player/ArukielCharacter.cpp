@@ -17,6 +17,8 @@
 #include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"
 
+#include "../Puzzle/LightEmitter.h"
+
 AArukielCharacter::AArukielCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -95,6 +97,22 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	EnhancedInput->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AArukielCharacter::Move);
 	EnhancedInput->BindAction(LookAction, ETriggerEvent::Triggered, this, &AArukielCharacter::Look);
 
+	//이동입력이 끝나면 발사기에 남아 있는 회전 입력을 제거
+	EnhancedInput->BindAction(
+		MoveAction,
+		ETriggerEvent::Completed,
+		this,
+		&AArukielCharacter::StopMoveInput
+	);
+
+	//입력이 도중에 취소된 경우에 정지
+	EnhancedInput->BindAction(
+		MoveAction,
+		ETriggerEvent::Canceled,
+		this,
+		&AArukielCharacter::StopMoveInput
+	);
+
 	if (InteractAction){
 		EnhancedInput->BindAction(InteractAction, ETriggerEvent::Started, this, &AArukielCharacter::Interact);
 	}
@@ -121,6 +139,9 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 void AArukielCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	//캐릭터가 사라질때 발사기 회전값 정리
+	StopEmitterControl();
+
 	if (IsLocallyControlled() && PlayerMappingContext)
 	{
 		if (const APlayerController* LocalController = Cast<APlayerController>(GetController()))
@@ -158,6 +179,15 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 	}
 
 	const FVector2D Input = Value.Get<FVector2D>();
+
+	//발사기를 조작하는 동안 좌우 회전 입력 전달
+	if (ALightEmitter* Emitter = ControlledEmitter.Get())
+	{
+		Emitter->SetTurnInput(Input.X);
+
+		return;
+	}
+
 	const FRotator YawRotation(0.0f, Controller->GetControlRotation().Yaw, 0.0f);
 	const FVector Forward = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
 	const FVector Right = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
@@ -180,6 +210,13 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 void AArukielCharacter::Interact(){
 
 	if (!IsLocallyControlled() || !FirstPersonCamera){
+		return;
+	}
+
+	//이미 발사지를 조작 중이라면 상호작용 키로 조작을 종료
+	if (ControlledEmitter.IsValid())
+	{
+		StopEmitterControl();
 		return;
 	}
 
@@ -229,6 +266,20 @@ void AArukielCharacter::Interact(){
 			TEXT("Hit Actor: %s"),
 			*HitResult.GetActor()->GetName()
 		);
+
+		//기존 상호작용 액터가 발사기인지 확인
+		if (ALightEmitter* Emitter = Cast<ALightEmitter>(HitResult.GetActor()))
+		{
+			//회전 입력을 전달 대상 저장
+			ControlledEmitter = Emitter;
+
+			//이동중 상호작용시 캐릭터 멈추기
+			GetCharacterMovement()->StopMovementImmediately();
+			ConsumeMovementInputVector();
+
+			//발사기가 회전 입력을 받을수 있게 전환
+			Emitter->BeginControl();
+		}
 	}
 	else
 	{
@@ -316,4 +367,24 @@ void AArukielCharacter::CheckLightMagicHit(){
 	}
 
 	PreviousLightHitActor = CurrentHitActor;
+}
+
+void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
+{
+	//키를 놓은뒤 계속 회전 방지
+	if (ALightEmitter* Emitter = ControlledEmitter.Get())
+	{
+		Emitter->SetTurnInput(0.f);
+	}
+}
+
+void AArukielCharacter::StopEmitterControl()
+{
+	if (ALightEmitter* Emitter = ControlledEmitter.Get())
+	{
+		Emitter->EndControl();
+	}
+
+	//다시 캐릭터 이동으로 처리
+	ControlledEmitter.Reset();
 }
