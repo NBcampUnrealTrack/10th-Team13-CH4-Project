@@ -73,4 +73,14 @@ private:
 
 	//입력값과 경과 시간으로 회전
 	void UpdateAim(float DeltaTime);
+
+	//거울 연결 
+protected:
+	//최대 반사 횟수 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Reflection", meta = (ClampMin = "0", ClampMax = "32"))
+	int32 MaxReflections = 8;
+
+	//반사 직후 같은 표면 다시 충돌하기 X
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Reflection", meta = (ClampMin = "0.01"))
+	float ReflectionOffset = 0.5f;
 };
