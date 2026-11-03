@@ -8,6 +8,9 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
+class UStaticMeshComponent;
+class USceneComponent;
+class USpotLightComponent;
 
 UCLASS()
 class MSA_API AArukielCharacter : public ACharacter
@@ -21,6 +24,8 @@ public:
 	virtual void BeginPlay() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	virtual void Tick(float DeltaTime) override;
 
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
@@ -47,7 +52,34 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
 	TObjectPtr<UInputAction> LookAction;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
+	TObjectPtr<UInputAction> InteractAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
+	TObjectPtr<UInputAction> LightMagicAction;
+
+	// 마법 지팡이 메시
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|LightMagic")
+	TObjectPtr<UStaticMeshComponent> WandMesh;
+
+	// 지팡이 끝 빛 발사 위치
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|LightMagic")
+	TObjectPtr<USceneComponent> LightOrigin;
+
+	// 지팡이에서 나오는 빛
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|LightMagic")
+	TObjectPtr<USpotLightComponent> LightMagicSpotLight;
+
 private:
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
+	void Interact();
+
+	bool bIsLightMagicActive = false;
+
+	void StartLightMagic();
+	void StopLightMagic();
+
+	void CheckLightMagicHit();
+	TWeakObjectPtr<AActor> PreviousLightHitActor;
 };
