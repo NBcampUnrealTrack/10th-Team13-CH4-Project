@@ -17,6 +17,15 @@ public:
 
 	virtual void Tick(float DeltaTime) override;
 
+	//구슬 조작을 시작하고 입력 초기화
+	void BeginControl();
+
+	//조작을 종료하고 회전 멈춤
+	void EndControl();
+
+	//X: 좌우 회전, Y: 상하 회전 입력
+	void SetRotationInput(const FVector2D& Value);
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -59,10 +68,23 @@ protected:
   UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Debug", meta = (ClampMin = "0.1"))
   float DebugStarRadius = 3.0f;
 
+	//초당 회전 각도
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Control", meta = (ClampMin = "0.0"))
+	float RotationSpeed = 45.0f;
+
 private:
   //문양 데이터에서 실제 별의 월드 위치를 계산
   FVector GetStarWorldPosition(int32 StarIndex) const;
 
   //개발용 별, 연결선
   void DrawConstellationDebug() const;
+
+	//플레이어가 구슬을 조작하는지 여부 확인
+	bool bIsControlled = false;
+
+	//회전 입력
+	FVector2D RotationInput = FVector2D::ZeroVector;
+
+	//현재 상하, 좌우 각도
+	FRotator CurrentRotation = FRotator::ZeroRotator;
 };

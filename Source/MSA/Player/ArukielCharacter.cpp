@@ -19,6 +19,7 @@
 
 #include "../Puzzle/LightEmitter.h"
 #include "../Puzzle/LightMirror.h"
+#include "../Puzzle/ConstellationGlobe.h"
 
 AArukielCharacter::AArukielCharacter()
 {
@@ -148,6 +149,8 @@ void AArukielCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	StopEmitterControl();
 	//캐릭터가 사라질때 거울 회전값 정리
 	StopMirrorControl();
+	//캐릭터가 제거될 때 구슬 조작 상태와 카메라도 정리
+	StopGlobeControl();
 
 	if (IsLocallyControlled() && PlayerMappingContext)
 	{
@@ -173,6 +176,11 @@ void AArukielCharacter::Tick(float DeltaTime)
 		return;
 	}
 
+	if (bIsControllingGlobe && !ControlledGlobe.IsValid())
+	{
+		StopGlobeControl();
+	}
+
 	if (bIsLightMagicActive){
 		CheckLightMagicHit();
 	}
@@ -186,6 +194,17 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 	}
 
 	const FVector2D Input = Value.Get<FVector2D>();
+
+	//수정구슬을 조작하는 동안 좌우 회전 입력 전달
+	if (bIsControllingGlobe)
+	{
+		if (AConstellationGlobe* Globe = ControlledGlobe.Get())
+		{
+			Globe->SetRotationInput(Input);
+		}
+
+		return;
+	}
 
 	//발사기를 조작하는 동안 좌우 회전 입력 전달
 	if (ALightEmitter* Emitter = ControlledEmitter.Get())
@@ -212,7 +231,7 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 
 void AArukielCharacter::Look(const FInputActionValue& Value)
 {
-	if (!IsLocallyControlled() || !Controller || bIsInspecting)
+	if (!IsLocallyControlled() || !Controller || bIsInspecting || bIsControllingGlobe)
 	{
 		return;
 	}
@@ -242,6 +261,12 @@ void AArukielCharacter::Interact() {
 	if (ControlledMirror.IsValid())
 	{
 		StopMirrorControl();
+		return;
+	}
+
+	if (bIsControllingGlobe)
+	{
+		StopGlobeControl();
 		return;
 	}
 
@@ -313,7 +338,35 @@ void AArukielCharacter::Interact() {
 			return;
 		}
 
-		// 3. 조사 가능한 오브젝트인지 확인
+		//3. 조사모드 보다 먼저 조작 처리
+		if (AConstellationGlobe* Globe = Cast<AConstellationGlobe>(HitActor))
+		{
+			APlayerController* PC = Cast<APlayerController>(GetController());
+			if (!PC)
+			{
+				return;
+			}
+
+			//현재 화면 대상을 저장하고 조작 상태로 전환
+			PreviousGlobeViewTarget = PC->GetViewTarget();
+			ControlledGlobe = Globe;
+			bIsControllingGlobe = true;
+
+			//관측중 캐릭터가 움직이지 않음
+			GetCharacterMovement()->StopMovementImmediately();
+			ConsumeMovementInputVector();
+
+			//지팡이를 사용 중이었다면 관측 전에 종료
+			StopLightMagic();
+
+			Globe->BeginControl();
+
+			//수정구슬 액터의 ObservationCamera를 관측 화면 사용
+			PC->SetViewTargetWithBlend(Globe, 0.25f);
+			return;
+		}
+
+		// 4. 조사 가능한 오브젝트인지 확인
 		if (HitActor->ActorHasTag(TEXT("Inspectable"))){
 			CurrentInspectActor = HitActor;
 
@@ -328,7 +381,7 @@ void AArukielCharacter::Interact() {
 
 void AArukielCharacter::StartLightMagic(){
 
-	if (bIsInspecting){
+	if (bIsInspecting || bIsControllingGlobe){
 		return;
 	}
 
@@ -425,6 +478,11 @@ void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
 	{
 		Mirror->SetTurnInput(0.f);
 	}
+
+	if (AConstellationGlobe* Globe = ControlledGlobe.Get())
+	{
+		Globe->SetRotationInput(FVector2D::ZeroVector);
+	}
 }
 
 void AArukielCharacter::StopEmitterControl()
@@ -490,4 +548,32 @@ void AArukielCharacter::StopMirrorControl()
 
 	//이동 입력이 캐릭터 이동으로 처리되도록 참조를 비우기
 	ControlledMirror.Reset();
+}
+
+void AArukielCharacter::StopGlobeControl()
+{
+	if (!bIsControllingGlobe)
+	{
+		return;
+	}
+
+	if (AConstellationGlobe* Globe = ControlledGlobe.Get())
+	{
+		Globe->EndControl();
+	}
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		//이전 카메라 대상이 사라졌다면 캐릭터 시점으로 복구
+		AActor* RestoreTarget = PreviousGlobeViewTarget.Get();
+
+		PC->SetViewTargetWithBlend(
+			RestoreTarget ? RestoreTarget : this,
+			0.0f
+		);
+	}
+
+	ControlledGlobe.Reset();
+	PreviousGlobeViewTarget.Reset();
+	bIsControllingGlobe = false;
 }

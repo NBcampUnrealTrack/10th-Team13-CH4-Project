@@ -45,7 +45,11 @@ void AConstellationGlobe::BeginPlay()
 	Super::BeginPlay();
 
   //초기 회전으로 별 배치 틀기
-  RotationPivot->SetRelativeRotation(InitialRotation);
+  CurrentRotation = FRotator(
+    InitialRotation.Pitch,
+    InitialRotation.Yaw,
+    0.0f
+  );
 
   //개발용 카메라 전환
   if (bPreviewCameraOnStart)
@@ -141,7 +145,44 @@ void AConstellationGlobe::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
+  if (bIsControlled)
+  {
+    //A/D는 좌우, W/S는 상하 회전
+    CurrentRotation.Yaw = FMath::UnwindDegrees(
+      CurrentRotation.Yaw
+      + RotationInput.X * RotationSpeed * DeltaTime
+    );
+
+    CurrentRotation.Pitch = FMath::UnwindDegrees(
+      CurrentRotation.Pitch
+      + RotationInput.Y * RotationSpeed * DeltaTime
+    );
+
+    RotationPivot->SetRelativeRotation(CurrentRotation);
+  }
+
   //별배치 확인
   DrawConstellationDebug();
+}
+
+void AConstellationGlobe::BeginControl()
+{
+  //초기화
+  RotationInput = FVector2D::ZeroVector;
+  bIsControlled = true;
+}
+
+void AConstellationGlobe::EndControl()
+{
+  //조작 종료 후에도 마지막 입력 유지
+  RotationInput = FVector2D::ZeroVector;
+  bIsControlled = false;
+}
+
+void AConstellationGlobe::SetRotationInput(const FVector2D& Value)
+{
+  RotationInput = bIsControlled
+    ? Value.GetClampedToMaxSize(1.0f)
+    : FVector2D::ZeroVector;
 }
 
