@@ -1,18 +1,45 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #pragma once
 
 #include "CoreMinimal.h"
 #include "AdvancedFriendsGameInstance.h"
+#include "Interfaces/OnlineSessionInterface.h"
 #include "MSAFriendsGameInstance.generated.h"
 
-/**
- * 
- */
+
 UCLASS()
 class MSA_API UMSAFriendsGameInstance : public UAdvancedFriendsGameInstance
 {
 	GENERATED_BODY()
 public:
 	virtual void Init() override;
+
+	UFUNCTION(BlueprintCallable, Category = "Online|Session")
+	void HostSession();
+	virtual void Shutdown() override;
+
+private:
+	void HandleCreateSessionComplete(FName SessionName, bool bWasSuccessful);
+	FDelegateHandle CreateSessionCompleteDelegateHandle;
+
+	void HandleSessionInviteAccepted(
+		bool bWasSuccessful,
+		int32 LocalUserNum,
+		TSharedPtr<const FUniqueNetId> UserId,
+		const FOnlineSessionSearchResult& InviteResult
+	);
+
+	FDelegateHandle InviteAcceptedDelegateHandle;
+	void JoinInvitedSession(
+		int32 LocalUserNum,
+		const FOnlineSessionSearchResult& InviteResult
+	);
+
+	void HandleJoinSessionComplete(
+		FName SessionName,
+		EOnJoinSessionCompleteResult::Type Result
+	);
+
+	FDelegateHandle JoinSessionCompleteDelegateHandle;
+
+	int32 JoiningLocalUserNum = INDEX_NONE;
 };
