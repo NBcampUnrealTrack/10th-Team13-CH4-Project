@@ -1,14 +1,18 @@
 #include "LightMirror.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
 
 ALightMirror::ALightMirror()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
 
   SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
   SetRootComponent(SceneRoot);
 
   MirrorMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MirrorMesh"));
   MirrorMesh->SetupAttachment(SceneRoot);
+  SceneRoot->SetMobility(EComponentMobility::Movable);
+  MirrorMesh->SetMobility(EComponentMobility::Movable);
 
   //광선 충돌검사에 사용
   MirrorMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -50,6 +54,60 @@ bool ALightMirror::CalculateReflection(const FVector& IncomingDirection, const F
     ).GetSafeNormal();
 
   return true;
+}
+
+void ALightMirror::Tick(float DeltaTime)
+{
+  Super::Tick(DeltaTime);
+
+  if (!bIsControlled || FMath::IsNearlyZero(TurnInput))
+  {
+    return;
+  }
+
+  //일정한 속도로 회전
+  const float YawDelta = TurnInput * RotationSpeed * DeltaTime;
+
+  //좌우 회전 범위를 제한
+  CurrentYaw = FMath::Clamp(
+    CurrentYaw + YawDelta,
+    -MaxLeftAngle,
+    MaxRightAngle
+  );
+
+  const FQuat LocalYawRotation(
+    FVector::UpVector,
+    FMath::DegreesToRadians(CurrentYaw)
+  );
+
+  SetActorRotation(InitialRotation * LocalYawRotation);
+}
+
+void ALightMirror::BeginControl()
+{
+  TurnInput = 0.0f;
+  bIsControlled = true;
+}
+
+void ALightMirror::EndControl()
+{
+  TurnInput = 0.0f;
+  bIsControlled = false;
+}
+
+void ALightMirror::SetTurnInput(float Value)
+{
+  //조작 중에만 -1부터 1 사이의 입력값 저장
+  TurnInput = bIsControlled ? FMath::Clamp(Value, -1.0f, 1.0f) : 0.0f;
+}
+
+void ALightMirror::BeginPlay()
+{
+  Super::BeginPlay();
+
+  //맵에서 지정한 거울 방향을 회전 기준으로 저장
+  InitialRotation = GetActorQuat();
+  CurrentYaw = 0.0f;
 }
 
 

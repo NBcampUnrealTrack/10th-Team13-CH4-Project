@@ -14,6 +14,10 @@ class USpotLightComponent;
 
 //빛 발사기 조작 클래스 전방 선언
 class ALightEmitter;
+//거울 조작 
+class ALightMirror;
+//수정구슬
+class AConstellationGlobe;
 
 UCLASS()
 class MSA_API AArukielCharacter : public ACharacter
@@ -117,4 +121,19 @@ private:
 
 	// 조사 종료
 	void StopInspect();
+
+private:
+	TWeakObjectPtr<ALightMirror> ControlledMirror;
+
+	//거울 조작 종료, 참조를 해제
+	void StopMirrorControl();
+
+	TWeakObjectPtr<AConstellationGlobe> ControlledGlobe;
+
+	TWeakObjectPtr<AActor> PreviousGlobeViewTarget;
+
+	bool bIsControllingGlobe = false;
+
+	//구슬 조작을 종료
+	void StopGlobeControl();
 };
