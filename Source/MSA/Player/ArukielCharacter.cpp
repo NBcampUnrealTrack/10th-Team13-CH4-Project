@@ -18,6 +18,7 @@
 #include "Components/SpotLightComponent.h"
 
 #include "../Puzzle/LightEmitter.h"
+#include "../Puzzle/LightMirror.h"
 
 AArukielCharacter::AArukielCharacter()
 {
@@ -145,6 +146,8 @@ void AArukielCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	//캐릭터가 사라질때 발사기 회전값 정리
 	StopEmitterControl();
+	//캐릭터가 사라질때 거울 회전값 정리
+	StopMirrorControl();
 
 	if (IsLocallyControlled() && PlayerMappingContext)
 	{
@@ -192,6 +195,14 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 		return;
 	}
 
+	//거울 조작하는 동안 좌우 회전 입력 전달
+	if (ALightMirror* Mirror = ControlledMirror.Get())
+	{
+		Mirror->SetTurnInput(Input.X);
+
+		return;
+	}
+
 	const FRotator YawRotation(0.0f, Controller->GetControlRotation().Yaw, 0.0f);
 	const FVector Forward = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
 	const FVector Right = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
@@ -225,6 +236,12 @@ void AArukielCharacter::Interact() {
 	if (ControlledEmitter.IsValid())
 	{
 		StopEmitterControl();
+		return;
+	}
+
+	if (ControlledMirror.IsValid())
+	{
+		StopMirrorControl();
 		return;
 	}
 
@@ -284,7 +301,19 @@ void AArukielCharacter::Interact() {
 			return;
 		}
 
-		// 2. 조사 가능한 오브젝트인지 확인
+		// 2. 거울인지 확인
+		if (ALightMirror* Mirror = Cast<ALightMirror>(HitActor))
+		{
+			ControlledMirror = Mirror;
+
+			GetCharacterMovement()->StopMovementImmediately();
+			ConsumeMovementInputVector();
+
+			Mirror->BeginControl();
+			return;
+		}
+
+		// 3. 조사 가능한 오브젝트인지 확인
 		if (HitActor->ActorHasTag(TEXT("Inspectable"))){
 			CurrentInspectActor = HitActor;
 
@@ -391,6 +420,11 @@ void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
 	{
 		Emitter->SetTurnInput(0.f);
 	}
+
+	if (ALightMirror* Mirror = ControlledMirror.Get())
+	{
+		Mirror->SetTurnInput(0.f);
+	}
 }
 
 void AArukielCharacter::StopEmitterControl()
@@ -444,4 +478,16 @@ void AArukielCharacter::StopInspect()
 	OnInspectEnded();
 
 	UE_LOG(LogTemp, Warning, TEXT("Inspect Mode Stopped!"));
+}
+
+void AArukielCharacter::StopMirrorControl()
+{
+	//거울이 존재한다면 조작 종료
+	if (ALightMirror* Mirror = ControlledMirror.Get())
+	{
+		Mirror->EndControl();
+	}
+
+	//이동 입력이 캐릭터 이동으로 처리되도록 참조를 비우기
+	ControlledMirror.Reset();
 }
