@@ -16,4 +16,5 @@ public:
 
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	virtual AActor* FindPlayerStart_Implementation(AController* Player,const FString& IncomingName) override;
+	void TrySwapRoles(APlayerController* RequestingPlyer);
 };
