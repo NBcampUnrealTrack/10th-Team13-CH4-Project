@@ -117,8 +117,8 @@ protected:
 
 	//정답 방향과 현재 방향 사이의 허용 오차
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Alignment",
-		meta = (ClampMin = "0.1", ClampMax = "15.0"))
-	float AlignmentToleranceDegrees = 5.0f;
+		meta = (ClampMin = "0.01"))
+	float ScreenShapeTolerance = 0.10f;
 
 	//허용 범위 안에서 연속으로 유지할 시간
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Alignment",
@@ -160,5 +160,7 @@ private:
 	//이번 프레임의 회전을 반영한 후 통과 여부를 검사
 	void UpdateAlignment(float DeltaTime);
 
+	//현재 관측 화면의 별 배치가 정답 문양과 맞는지 검사
+	bool IsScreenShapeAligned() const;
 
 };

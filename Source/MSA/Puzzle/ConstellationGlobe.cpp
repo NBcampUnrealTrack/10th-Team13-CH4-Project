@@ -127,26 +127,45 @@ void AConstellationGlobe::BeginPlay()
 
 FVector AConstellationGlobe::GetStarWorldPosition(int32 StarIndex) const
 {
+  const FVector PivotLocation = RotationPivot->GetComponentLocation();
+
   if (!StarLayout.IsValidIndex(StarIndex))
   {
-    return GetActorLocation();
+    return PivotLocation;
   }
 
-  const FVector& Layout = StarLayout[StarIndex];
+  const FVector& Star = StarLayout[StarIndex];
+  const FQuat CameraRotation = ObservationCamera->GetComponentQuat();
 
-  const float CameraDistance = -ObservationCamera->GetRelativeLocation().X;
-
-  const float Depth = FMath::Max(Layout.X,-CameraDistance + 1.0f);
-
-  const float PerspectiveScale = (CameraDistance + Depth) / CameraDistance; 
-  
-  const FVector LocalPosition(Depth,
-    Layout.Y * PerspectiveScale,
-    Layout.Z * PerspectiveScale
+  //카메라 좌표계에서 X는 앞, Y는 오른쪽, Z는 위
+  const FVector PivotInCamera = CameraRotation.UnrotateVector(
+    PivotLocation - ObservationCamera->GetComponentLocation()
   );
 
-  //월드 좌표로 변환
-  return RotationPivot->GetComponentTransform().TransformPosition(LocalPosition);
+  if (PivotInCamera.X <= 1.0)
+  {
+    return PivotLocation;
+  }
+
+  //정답 평면의 각 점을 향하는 시선 위에 별 배치
+  const double Depth = FMath::Max(PivotInCamera.X + Star.X, 1.0);
+  const double Scale = Depth / PivotInCamera.X;
+
+  const FVector StarInCamera(
+    Depth,
+    (PivotInCamera.Y + Star.Y) * Scale,
+    (PivotInCamera.Z + Star.Z) * Scale
+  );
+
+  const FVector ReferenceOffset = CameraRotation.RotateVector(
+    StarInCamera - PivotInCamera
+  );
+  const FVector StarInRoot = SceneRoot->GetComponentQuat().UnrotateVector(
+    ReferenceOffset
+  );
+
+  return PivotLocation
+    + RotationPivot->GetComponentQuat().RotateVector(StarInRoot);
 }
 
 void AConstellationGlobe::DrawConstellationDebug() const
@@ -299,13 +318,8 @@ void AConstellationGlobe::UpdateAlignment(float DeltaTime)
     return;
   }
 
-  const double ErrorDegrees = FMath::RadiansToDegrees(
-    CurrentRotation.Quaternion().AngularDistance(FQuat::Identity)
-  );
-
-  if (ErrorDegrees > AlignmentToleranceDegrees)
+  if (!IsScreenShapeAligned())
   {
-    //범위를 벗어나면 유지 시간을 초기화
     AlignmentHoldSeconds = 0.0f;
     return;
   }
@@ -319,12 +333,91 @@ void AConstellationGlobe::UpdateAlignment(float DeltaTime)
   //정답으로 보정하고 회전을 잠근 뒤 성공 이벤트를 한번 호출
   bIsSolved = true;
   RotationInput = FVector2D::ZeroVector;
-  CurrentRotation = FRotator::ZeroRotator;
-  RotationPivot->SetRelativeRotation(CurrentRotation);
 
   UE_LOG(LogTemp, Log, TEXT("Constellation solved: %s"),
     *SelectedPatternId.ToString());
 
   OnConstellationSolved(SelectedPatternId);
+}
+
+bool AConstellationGlobe::IsScreenShapeAligned() const
+{
+  if (StarLayout.Num() < 2 || ActiveEdges.IsEmpty())
+  {
+    return false;
+  }
+
+  const FQuat CameraRotation = ObservationCamera->GetComponentQuat();
+  const FVector CameraLocation = ObservationCamera->GetComponentLocation();
+
+  TArray<FVector2D> ObservedPoints;
+  ObservedPoints.Reserve(StarLayout.Num());
+
+  FVector2D ObservedCenter = FVector2D::ZeroVector;
+  FVector2D TargetCenter = FVector2D::ZeroVector;
+
+  for (int32 Index = 0; Index < StarLayout.Num(); ++Index)
+  {
+    // 현재 회전이 적용된 별을 관측 카메라 좌표계로 변환합니다.
+    const FVector StarInCamera = CameraRotation.UnrotateVector(
+      GetStarWorldPosition(Index) - CameraLocation
+    );
+
+    if (StarInCamera.X <= 1.0)
+    {
+      return false;
+    }
+
+    // 깊이로 나눠 원근 투영합니다.
+    // 두 그림의 크기를 아래에서 맞추므로 픽셀로 바꿀 필요는 없습니다.
+    const FVector2D Projected(
+      StarInCamera.Y / StarInCamera.X,
+      StarInCamera.Z / StarInCamera.X
+    );
+
+    ObservedPoints.Add(Projected);
+    ObservedCenter += Projected;
+    TargetCenter += FVector2D(StarLayout[Index].Y, StarLayout[Index].Z);
+  }
+
+  ObservedCenter /= StarLayout.Num();
+  TargetCenter /= StarLayout.Num();
+
+  double ObservedRadius = 0.0;
+  double TargetRadius = 0.0;
+
+  for (int32 Index = 0; Index < StarLayout.Num(); ++Index)
+  {
+    const FVector2D Target(StarLayout[Index].Y, StarLayout[Index].Z);
+
+    ObservedRadius = FMath::Max(
+      ObservedRadius, (ObservedPoints[Index] - ObservedCenter).Size()
+    );
+    TargetRadius = FMath::Max(
+      TargetRadius, (Target - TargetCenter).Size()
+    );
+  }
+
+  if (ObservedRadius <= UE_SMALL_NUMBER || TargetRadius <= UE_SMALL_NUMBER)
+  {
+    return false;
+  }
+
+  for (int32 Index = 0; Index < StarLayout.Num(); ++Index)
+  {
+    const FVector2D Target(StarLayout[Index].Y, StarLayout[Index].Z);
+    const FVector2D ObservedNormalized =
+      (ObservedPoints[Index] - ObservedCenter) / ObservedRadius;
+    const FVector2D TargetNormalized =
+      (Target - TargetCenter) / TargetRadius;
+
+    //같은 번호의 별끼리 비교, 화면상 방향도 일치
+    if ((ObservedNormalized - TargetNormalized).Size() > ScreenShapeTolerance)
+    {
+      return false;
+    }
+  }
+
+  return true;
 }
 
