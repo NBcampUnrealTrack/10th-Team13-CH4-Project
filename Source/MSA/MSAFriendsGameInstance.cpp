@@ -54,6 +54,12 @@ void UMSAFriendsGameInstance::Init()
 
 void UMSAFriendsGameInstance::HostSession()
 {
+
+    if (bIsLeavingSession)
+    {
+        return;
+    } 
+
     if (CreateSessionCompleteDelegateHandle.IsValid())
     {
         UE_LOG(
@@ -220,6 +226,12 @@ void UMSAFriendsGameInstance::JoinInvitedSession(
     const FOnlineSessionSearchResult& InviteResult
 )
 {
+
+    if (bIsLeavingSession)
+    {
+        return;
+    }
+
     if (CreateSessionCompleteDelegateHandle.IsValid() ||
         JoinSessionCompleteDelegateHandle.IsValid())
     {
@@ -384,6 +396,130 @@ void UMSAFriendsGameInstance::HandleJoinSessionComplete(
         TRAVEL_Absolute
     );
 }
+void UMSAFriendsGameInstance::LeaveSession()
+{
+    if (bIsLeavingSession)
+    {
+        return;
+    }
+
+    // 방 생성이나 참가 처리가 끝난 뒤에 나갈 수 있도록 제한
+    if (CreateSessionCompleteDelegateHandle.IsValid() ||
+        JoinSessionCompleteDelegateHandle.IsValid())
+    {
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("Cannot leave: a session request is in progress.")
+        );
+        return;
+    }
+
+    IOnlineSubsystem* OnlineSubsystem = IOnlineSubsystem::Get();
+
+    IOnlineSessionPtr SessionInterface =
+        OnlineSubsystem
+        ? OnlineSubsystem->GetSessionInterface()
+        : nullptr;
+
+    if (!SessionInterface.IsValid())
+    {
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("Cannot leave: session interface is unavailable.")
+        );
+        return;
+    }
+
+    // 정리할 세션이 없으면 바로 테스트 맵으로 복귀
+    if (!SessionInterface->GetNamedSession(NAME_GameSession))
+    {
+        ReturnToTestMap();
+        return;
+    }
+
+    bIsLeavingSession = true;
+
+    DestroySessionCompleteDelegateHandle =
+        SessionInterface->AddOnDestroySessionCompleteDelegate_Handle(
+            FOnDestroySessionCompleteDelegate::CreateUObject(
+                this,
+                &UMSAFriendsGameInstance::HandleDestroySessionComplete
+            )
+        );
+
+    const bool bRequestStarted =
+        SessionInterface->DestroySession(NAME_GameSession);
+
+    if (!bRequestStarted)
+    {
+        SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(
+            DestroySessionCompleteDelegateHandle
+        );
+
+        DestroySessionCompleteDelegateHandle.Reset();
+        bIsLeavingSession = false;
+
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("Failed to start the session destruction request.")
+        );
+    }
+}
+
+void UMSAFriendsGameInstance::HandleDestroySessionComplete(
+    FName SessionName,
+    bool bWasSuccessful
+)
+{
+    IOnlineSubsystem* OnlineSubsystem = IOnlineSubsystem::Get();
+
+    if (OnlineSubsystem)
+    {
+        IOnlineSessionPtr SessionInterface =
+            OnlineSubsystem->GetSessionInterface();
+
+        if (SessionInterface.IsValid())
+        {
+            SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(
+                DestroySessionCompleteDelegateHandle
+            );
+        }
+    }
+
+    DestroySessionCompleteDelegateHandle.Reset();
+    bIsLeavingSession = false;
+
+    UE_LOG(
+        LogTemp,
+        Display,
+        TEXT("Session destruction completed: %s / Success: %s"),
+        *SessionName.ToString(),
+        bWasSuccessful ? TEXT("true") : TEXT("false")
+    );
+
+    if (!bWasSuccessful)
+    {
+        // 실패했을 때는 로그를 확인하고 다시 시도
+        return;
+    }
+
+    ReturnToTestMap();
+}
+
+void UMSAFriendsGameInstance::ReturnToTestMap()
+{
+    JoiningLocalUserNum = INDEX_NONE;
+
+    UGameplayStatics::OpenLevel(
+        this,
+        FName(TEXT("/Game/TestMap/Maps/L_ArukielTestMap")),
+        true,
+        TEXT("")
+    );
+}
 
 void UMSAFriendsGameInstance::Shutdown()
 {
@@ -407,12 +543,18 @@ void UMSAFriendsGameInstance::Shutdown()
             SessionInterface->ClearOnJoinSessionCompleteDelegate_Handle(
                 JoinSessionCompleteDelegateHandle
             );
+
+            SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(
+                DestroySessionCompleteDelegateHandle
+            );
         }
     }
 
     InviteAcceptedDelegateHandle.Reset();
     CreateSessionCompleteDelegateHandle.Reset();
     JoinSessionCompleteDelegateHandle.Reset();
+    DestroySessionCompleteDelegateHandle.Reset();
+    bIsLeavingSession = false;
 
     JoiningLocalUserNum = INDEX_NONE;
 

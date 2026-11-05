@@ -15,7 +15,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Online|Session")
 	void HostSession();
+	UFUNCTION(BlueprintCallable, Category = "Online|Session")
+	void LeaveSession();
 	virtual void Shutdown() override;
+	
 
 private:
 	void HandleCreateSessionComplete(FName SessionName, bool bWasSuccessful);
@@ -42,4 +45,15 @@ private:
 	FDelegateHandle JoinSessionCompleteDelegateHandle;
 
 	int32 JoiningLocalUserNum = INDEX_NONE;
+
+	void HandleDestroySessionComplete(
+		FName SessionName,
+		bool bwasSuccessful
+	);
+
+	void ReturnToTestMap();
+
+	FDelegateHandle DestroySessionCompleteDelegateHandle;
+
+	bool bIsLeavingSession = false;
 };
