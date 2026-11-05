@@ -42,6 +42,14 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Inspect")
 	void OnInspectEnded();
 
+	// 상호작용 안내 UI 표시 상태 변경
+	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Interaction")
+	void OnInteractionPromptChanged(bool bShow);
+
+	// 일시정지 메뉴 입력 시 블루프린트에 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "Player|UI")
+	void OnPauseMenuRequested();
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
@@ -88,10 +96,23 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
 	TObjectPtr<UInputAction> ExitInspectAction;
 
+	// ESC 일시정지 메뉴 입력
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
+	TObjectPtr<UInputAction> PauseMenuAction;
+
 private:
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
 	void Interact();
+
+	// ESC 메뉴 입력 처리
+	void TogglePauseMenu();
+
+	// 상호작용 가능한 오브젝트 감지
+	void UpdateInteractionPrompt();
+
+	// 현재 상호작용 안내 UI 표시 상태
+	bool bInteractionPromptVisible = false;
 
 	bool bIsLightMagicActive = false;
 
