@@ -7,6 +7,24 @@
 class UCameraComponent;
 class USceneComponent;
 
+USTRUCT(BlueprintType)
+struct FConstellationPattern
+{
+	GENERATED_BODY()
+
+	//문양을 로그와 성공 이벤트에서 식별
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pattern")
+	FName PatternId = NAME_None;
+
+	//정답 화면의 별 좌표 X는 오른쪽, Y는 위쪽
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pattern")
+	TArray<FVector2D> Points;
+
+	//각 선의 양 끝에 있는 별 인덱스
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pattern")
+	TArray<FIntPoint> Edges;
+};
+
 UCLASS()
 class MSA_API AConstellationGlobe : public AActor
 {
@@ -29,6 +47,10 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
+	//관측 시작, 종료에 맞춰 외형 전환
+	UFUNCTION(BlueprintImplementableEvent, Category = "Constellation|View")
+	void OnObservationChanged(bool bIsObserving);
+
 	// 받침대, 카메라 기준
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Constellation")
 	TObjectPtr<USceneComponent> SceneRoot;
@@ -48,6 +70,23 @@ protected:
 	//별 연결 순서
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Pattern")
 	TArray<int32> ConnectionOrder;
+
+	//실행할 때 선택할 별자리
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Pattern")
+	TArray<FConstellationPattern> Patterns;
+
+	//끄면 지정한 문양을 고정 테스트
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Pattern")
+	bool bRandomizePattern = true;
+
+	//테스트용 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Pattern",
+		meta = (ClampMin = "0"))
+	int32 PreviewPatternIndex = 0;
+
+	//이번 판에서 선택 문양
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Constellation|Pattern")
+	FName SelectedPatternId = NAME_None;
 
   //처음 시작할 때 별 배치를 돌리기 회전
   UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Pattern")
@@ -72,6 +111,24 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Control", meta = (ClampMin = "0.0"))
 	float RotationSpeed = 45.0f;
 
+	//켜면 시작 각도를 섞기
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Pattern")
+	bool bRandomizeInitialRotation = true;
+
+	//정답 방향과 현재 방향 사이의 허용 오차
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Alignment",
+		meta = (ClampMin = "0.01"))
+	float ScreenShapeTolerance = 0.10f;
+
+	//허용 범위 안에서 연속으로 유지할 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Alignment",
+		meta = (ClampMin = "0.0"))
+	float RequiredHoldSeconds = 0.5f;
+
+	//정렬 성공 시 효과음이나 문양 완성 연출 (추후 추가)
+	UFUNCTION(BlueprintImplementableEvent, Category = "Constellation|Alignment")
+	void OnConstellationSolved(FName PatternId);
+
 private:
   //문양 데이터에서 실제 별의 월드 위치를 계산
   FVector GetStarWorldPosition(int32 StarIndex) const;
@@ -87,4 +144,23 @@ private:
 
 	//현재 상하, 좌우 각도
 	FRotator CurrentRotation = FRotator::ZeroRotator;
+
+	//선택된 문양의 연결선
+	TArray<FIntPoint> ActiveEdges;
+
+	//기존 별 배치에 적용
+	void SelectPattern();
+
+	//성공하면 회전을 멈추고 정답 방향을 유지
+	bool bIsSolved = false;
+
+	//현재 정답 범위 안에 연속으로 머문 시간
+	float AlignmentHoldSeconds = 0.0f;
+
+	//이번 프레임의 회전을 반영한 후 통과 여부를 검사
+	void UpdateAlignment(float DeltaTime);
+
+	//현재 관측 화면의 별 배치가 정답 문양과 맞는지 검사
+	bool IsScreenShapeAligned() const;
+
 };
