@@ -131,6 +131,11 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		EnhancedInput->BindAction(ExitInspectAction, ETriggerEvent::Started, this, &AArukielCharacter::StopInspect);
 	}
 
+	if (PauseMenuAction)
+	{
+		EnhancedInput->BindAction(PauseMenuAction, ETriggerEvent::Started, this, &AArukielCharacter::TogglePauseMenu);
+	}
+
 	if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
 	{
 		InputSubsystem->AddMappingContext(PlayerMappingContext, 0);
@@ -184,6 +189,9 @@ void AArukielCharacter::Tick(float DeltaTime)
 	if (bIsLightMagicActive){
 		CheckLightMagicHit();
 	}
+
+	// 상호작용 안내 UI 갱신
+	UpdateInteractionPrompt();
 }
 
 void AArukielCharacter::Move(const FInputActionValue& Value)
@@ -576,4 +584,60 @@ void AArukielCharacter::StopGlobeControl()
 	ControlledGlobe.Reset();
 	PreviousGlobeViewTarget.Reset();
 	bIsControllingGlobe = false;
+}
+
+
+void AArukielCharacter::UpdateInteractionPrompt(){
+
+	// 카메라 또는 월드가 없으면 감지하지 않음
+	if (!FirstPersonCamera || !GetWorld()){
+		return;
+	}
+
+	bool bShouldShow = false;
+
+	// 조사 또는 퍼즐 조작 중에는 안내 UI 숨김
+	const bool bIsBusy = bIsInspecting || ControlledEmitter.IsValid() || ControlledMirror.IsValid() || bIsControllingGlobe;
+
+	if (!bIsBusy){
+
+		// 기존 Interact()와 동일한 카메라 위치와 거리 사용
+		const FVector Start = FirstPersonCamera->GetComponentLocation();
+		const FVector End = Start + FirstPersonCamera->GetForwardVector() * 300.0f;
+
+		FHitResult HitResult;
+
+		FCollisionQueryParams Params;
+		Params.AddIgnoredActor(this);
+
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(
+			HitResult,
+			Start,
+			End,
+			ECC_Visibility,
+			Params
+		);
+
+		// Inspectable 태그가 있는 액터인지 확인
+		if (bHit && IsValid(HitResult.GetActor())){
+			bShouldShow = HitResult.GetActor()->ActorHasTag(TEXT("Inspectable"));
+		}
+	}
+
+	// 표시 상태가 달라졌을 때만 블루프린트 이벤트 호출
+	if (bInteractionPromptVisible != bShouldShow){
+		bInteractionPromptVisible = bShouldShow;
+		OnInteractionPromptChanged(bInteractionPromptVisible);
+	}
+}
+
+void AArukielCharacter::TogglePauseMenu(){
+
+	if (!IsLocallyControlled()){
+		return;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Pause Menu Input Pressed!"));
+
+	OnPauseMenuRequested();
 }
