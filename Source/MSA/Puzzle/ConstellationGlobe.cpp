@@ -5,6 +5,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "MagicPatternBoard.h"
 
 AConstellationGlobe::AConstellationGlobe()
 {
@@ -336,6 +337,11 @@ void AConstellationGlobe::UpdateAlignment(float DeltaTime)
 
   UE_LOG(LogTemp, Log, TEXT("Constellation solved: %s"),
     *SelectedPatternId.ToString());
+
+  if (IsValid(LinkedPatternBoard))
+  {
+    LinkedPatternBoard->Unlock();
+  }
 
   OnConstellationSolved(SelectedPatternId);
 }

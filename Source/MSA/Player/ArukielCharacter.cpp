@@ -20,6 +20,7 @@
 #include "../Puzzle/LightEmitter.h"
 #include "../Puzzle/LightMirror.h"
 #include "../Puzzle/ConstellationGlobe.h"
+#include "../Puzzle/MagicPatternBoard.h"
 
 AArukielCharacter::AArukielCharacter()
 {
@@ -372,6 +373,17 @@ void AArukielCharacter::Interact() {
 
 			//수정구슬 액터의 ObservationCamera를 관측 화면 사용
 			PC->SetViewTargetWithBlend(Globe, 0.25f);
+			return;
+		}
+
+		if (AMagicPatternBoard* Board = Cast<AMagicPatternBoard>(HitActor))
+		{
+			//판이 해금됐고 아직 완료하지 않았을 때만 화면열기
+			if (Board->CanInteract())
+			{
+				OnMagicPatternBoardOpened();
+			}
+
 			return;
 		}
 

@@ -6,6 +6,7 @@
 
 class UCameraComponent;
 class USceneComponent;
+class AMagicPatternBoard;
 
 USTRUCT(BlueprintType)
 struct FConstellationPattern
@@ -128,6 +129,10 @@ protected:
 	//정렬 성공 시 효과음이나 문양 완성 연출 (추후 추가)
 	UFUNCTION(BlueprintImplementableEvent, Category = "Constellation|Alignment")
 	void OnConstellationSolved(FName PatternId);
+
+	//맵에 배치된 수정구슬에서 열어줄 판 지정
+	UPROPERTY(EditInstanceOnly, Category = "Constellation|Magic Pattern")
+	TObjectPtr<AMagicPatternBoard> LinkedPatternBoard;
 
 private:
   //문양 데이터에서 실제 별의 월드 위치를 계산
