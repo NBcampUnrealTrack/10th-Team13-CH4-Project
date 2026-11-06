@@ -226,6 +226,7 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 	if (ALightMirror* Mirror = ControlledMirror.Get())
 	{
 		Mirror->SetTurnInput(Input.X);
+		Mirror->SetUpInput(Input.Y);
 
 		return;
 	}
@@ -485,6 +486,7 @@ void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
 	if (ALightMirror* Mirror = ControlledMirror.Get())
 	{
 		Mirror->SetTurnInput(0.f);
+		Mirror->SetUpInput(0.f);
 	}
 
 	if (AConstellationGlobe* Globe = ControlledGlobe.Get())

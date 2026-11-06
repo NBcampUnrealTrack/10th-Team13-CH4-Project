@@ -32,6 +32,9 @@ public:
 	//좌우 입력을 전달 (-1은 왼쪽, 1은 오른쪽)
 	void SetTurnInput(float Value);
 
+	//상하 입력전달 (-1은 하, 1은 상)
+	void SetUpInput(float value);
+
 protected:
 	//거울 액터의 위치와 회전 기준
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mirror")
@@ -56,6 +59,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mirror|Control", meta = (ClampMin = "0.0", ClampMax = "180.0"))
 	float MaxRightAngle = 180.0f;
 
+	//위로 회전 할수 있는 각도
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mirror|Control", meta = (ClampMin = "0.0", ClampMax = "90.0"))
+	float MaxUpAngle = 90.0f;
+
+	//아래로 회전 할수 있는 각도
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mirror|Control", meta = (ClampMin = "0.0", ClampMax = "90.0"))
+	float MaxDownAngle = 90.0f;
+
 private:
 	//조작 여부
 	bool bIsControlled = false;
@@ -63,7 +74,12 @@ private:
 	//좌우 입력 값
 	float TurnInput = 0.0f;
 
+	//상하 입력 값
+	float UpInput = 0.0f;
+
 	float CurrentYaw = 0.0f;
+
+	float CurrentPitch = 0.0f;
 
 	FQuat InitialRotation = FQuat::Identity;
 };
