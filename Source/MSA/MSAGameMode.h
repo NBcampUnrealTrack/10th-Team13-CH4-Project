@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "MSATypes.h"
 #include "MSAGameMode.generated.h"
 
 
@@ -16,4 +17,9 @@ public:
 
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	virtual AActor* FindPlayerStart_Implementation(AController* Player,const FString& IncomingName) override;
+	void TrySwapRoles(APlayerController* RequestingPlyer);
+	void TryConfirmWorldRole(
+		APlayerController* RequestingPlayer,
+		EPlayerWorld DesiredWorld
+	);
 };
