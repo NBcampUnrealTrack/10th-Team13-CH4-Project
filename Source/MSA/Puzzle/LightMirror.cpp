@@ -60,13 +60,16 @@ void ALightMirror::Tick(float DeltaTime)
 {
   Super::Tick(DeltaTime);
 
-  if (!bIsControlled || FMath::IsNearlyZero(TurnInput))
+  if (!bIsControlled || (FMath::IsNearlyZero(TurnInput) && FMath::IsNearlyZero(UpInput)))
   {
     return;
   }
 
-  //일정한 속도로 회전
+  //일정한 속도로 회전 (좌우)
   const float YawDelta = TurnInput * RotationSpeed * DeltaTime;
+
+  //일정한 속도로 회전 (상하)
+  const float PitchDelta = UpInput * RotationSpeed * DeltaTime;
 
   //좌우 회전 범위를 제한
   CurrentYaw = FMath::Clamp(
@@ -75,23 +78,30 @@ void ALightMirror::Tick(float DeltaTime)
     MaxRightAngle
   );
 
-  const FQuat LocalYawRotation(
-    FVector::UpVector,
-    FMath::DegreesToRadians(CurrentYaw)
+  //상화 회전 범위를 제한
+  CurrentPitch = FMath::Clamp(
+    CurrentPitch + PitchDelta,
+    -MaxDownAngle,
+    MaxUpAngle
   );
 
-  SetActorRotation(InitialRotation * LocalYawRotation);
+  const FQuat LocalAimRotation =
+    FRotator(CurrentPitch, CurrentYaw, 0.0f).Quaternion();
+
+  SetActorRotation(InitialRotation * LocalAimRotation);
 }
 
 void ALightMirror::BeginControl()
 {
   TurnInput = 0.0f;
+  UpInput = 0.0f;
   bIsControlled = true;
 }
 
 void ALightMirror::EndControl()
 {
   TurnInput = 0.0f;
+  UpInput = 0.0f;
   bIsControlled = false;
 }
 
@@ -99,6 +109,12 @@ void ALightMirror::SetTurnInput(float Value)
 {
   //조작 중에만 -1부터 1 사이의 입력값 저장
   TurnInput = bIsControlled ? FMath::Clamp(Value, -1.0f, 1.0f) : 0.0f;
+}
+
+void ALightMirror::SetUpInput(float Value)
+{
+  //조작 중에만 -1부터 1사이의 입력값 저장
+  UpInput = bIsControlled ? FMath::Clamp(Value, -1.0f, 1.0f) : 0.0f;
 }
 
 void ALightMirror::BeginPlay()

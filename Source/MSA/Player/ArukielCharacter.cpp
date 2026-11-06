@@ -20,6 +20,7 @@
 #include "../Puzzle/LightEmitter.h"
 #include "../Puzzle/LightMirror.h"
 #include "../Puzzle/ConstellationGlobe.h"
+#include "../Puzzle/MagicPatternBoard.h"
 
 AArukielCharacter::AArukielCharacter()
 {
@@ -226,6 +227,7 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 	if (ALightMirror* Mirror = ControlledMirror.Get())
 	{
 		Mirror->SetTurnInput(Input.X);
+		Mirror->SetUpInput(Input.Y);
 
 		return;
 	}
@@ -374,6 +376,17 @@ void AArukielCharacter::Interact() {
 			return;
 		}
 
+		if (AMagicPatternBoard* Board = Cast<AMagicPatternBoard>(HitActor))
+		{
+			//판이 해금됐고 아직 완료하지 않았을 때만 화면열기
+			if (Board->CanInteract())
+			{
+				OnMagicPatternBoardOpened();
+			}
+
+			return;
+		}
+
 		// 4. 조사 가능한 오브젝트인지 확인
 		if (HitActor->ActorHasTag(TEXT("Inspectable"))){
 			CurrentInspectActor = HitActor;
@@ -485,6 +498,7 @@ void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
 	if (ALightMirror* Mirror = ControlledMirror.Get())
 	{
 		Mirror->SetTurnInput(0.f);
+		Mirror->SetUpInput(0.f);
 	}
 
 	if (AConstellationGlobe* Globe = ControlledGlobe.Get())

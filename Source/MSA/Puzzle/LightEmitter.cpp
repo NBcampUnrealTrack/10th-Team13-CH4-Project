@@ -6,6 +6,8 @@
 #include "Engine/World.h"
 #include "LightMirror.h"
 #include "LightReceiver.h"
+#include "ConstellationGlobe.h"
+#include "Components/PrimitiveComponent.h"
 
 ALightEmitter::ALightEmitter()
 {
@@ -130,22 +132,55 @@ void ALightEmitter::UpdateBeam()
 		//이동한 거리를 전체거리에서 차감
 		RemainingDistance -= FVector::Distance(Start, BeamEnd);
 
-		ALightMirror* Mirror = Cast<ALightMirror>(Hit.GetActor());
-
-		if (!Mirror || Bounce >= ReflectionLimit)
+		//거울과 수정구슬 모두 기존 최대 반사 횟수를 공유
+		if (Bounce >= ReflectionLimit)
 		{
 			break;
 		}
 
-		FVector ReflectedDirection;
+		FVector ReflectedDirection = FVector::ZeroVector;
 
-		//거울 앞면에 맞았을때만 경로 계산
-		if (!Mirror->CalculateReflection(Direction, Hit.ImpactNormal, ReflectedDirection))
+		if (const ALightMirror* Mirror = Cast<ALightMirror>(Hit.GetActor()))
+		{
+			//거울은 기존 앞면 판정과 반사 규칙 유지
+			if (!Mirror->CalculateReflection(
+				Direction, Hit.ImpactNormal, ReflectedDirection))
+			{
+				break;
+			}
+		}
+		else if (Cast<AConstellationGlobe>(Hit.GetActor()))
+		{
+			//수정구슬의 지정된 구형 충돌체만 반사
+			const UPrimitiveComponent* HitComponent = Hit.GetComponent();
+			static const FName ReflectorTag(TEXT("CrystalReflector"));
+
+			if (!HitComponent || !HitComponent->ComponentHasTag(ReflectorTag)
+				|| Hit.bStartPenetrating)
+			{
+				break;
+			}
+
+			const FVector Normal = Hit.ImpactNormal.GetSafeNormal();
+			const double IncidentDot = FVector::DotProduct(Direction, Normal);
+
+			//구체 바깥에서 표면으로 들어오는 빛만 반사
+			if (IncidentDot >= -KINDA_SMALL_NUMBER)
+			{
+				break;
+			}
+
+			//충돌 지점의 법선을 기준으로 반사 방향 구하기
+			ReflectedDirection =
+				(Direction - 2.0 * IncidentDot * Normal).GetSafeNormal();
+		}
+		else
 		{
 			break;
 		}
 
 		Direction = ReflectedDirection;
+
 
 		//같은 표면을 다시 맞지 않게 살짝이동
 		const float Offset = FMath::Min(
