@@ -45,9 +45,44 @@ void AMSAPlayerController::SetupInputComponent()
     }
 
     InputComponent->BindKey(
-        EKeys::R,
-        IE_Pressed,
-        this,
-        &AMSAPlayerController::RequestSwapRoles
+        EKeys::One, IE_Pressed, this,
+        &AMSAPlayerController::ConfirmRealityForTest
     );
+
+    InputComponent->BindKey(
+        EKeys::Two, IE_Pressed, this,
+        &AMSAPlayerController::ConfirmMirrorForTest
+    );
+}
+
+void AMSAPlayerController::ConfirmWorldRole(EPlayerWorld DesiredWorld)
+{
+    if (IsLocalController())
+    {
+        ServerConfirmWorldRole(DesiredWorld);
+    }
+}
+
+void AMSAPlayerController::ServerConfirmWorldRole_Implementation(
+    EPlayerWorld DesiredWorld
+)
+{
+    if (UWorld* World = GetWorld())
+    {
+        if (AMSAGameMode* GameMode =
+            World->GetAuthGameMode<AMSAGameMode>())
+        {
+            GameMode->TryConfirmWorldRole(this, DesiredWorld);
+        }
+    }
+}
+
+void AMSAPlayerController::ConfirmRealityForTest()
+{
+    ConfirmWorldRole(EPlayerWorld::Reality);
+}
+
+void AMSAPlayerController::ConfirmMirrorForTest()
+{
+    ConfirmWorldRole(EPlayerWorld::Mirror);
 }

@@ -20,74 +20,10 @@ void AMSAGameMode::HandleStartingNewPlayer_Implementation(
     APlayerController* NewPlayer
 )
 {
-    if (!NewPlayer || !GameState)
+    if (NewPlayer)
     {
-        return;
+        UE_LOG(LogTemp, Log, TEXT("Waiting for world role selection."));
     }
-
-    AMSAPlayerState* MSAState =
-        NewPlayer->GetPlayerState<AMSAPlayerState>();
-
-    if (!MSAState)
-    {
-        UE_LOG(LogTemp, Error, TEXT("MSAPlayerState is missing."));
-        return;
-    }
-
-    if (MSAState->GetPlayerWorld() == EPlayerWorld::Unassigned)
-    {
-        bool bRealityTaken = false;
-        bool bMirrorTaken = false;
-
-        for (APlayerState* OtherState : GameState->PlayerArray)
-        {
-            const AMSAPlayerState* OtherMSAState =
-                Cast<AMSAPlayerState>(OtherState);
-
-            if (!OtherMSAState || OtherMSAState == MSAState)
-            {
-                continue;
-            }
-
-            if (OtherMSAState->GetPlayerWorld() == EPlayerWorld::Reality)
-            {
-                bRealityTaken = true;
-            }
-            else if (OtherMSAState->GetPlayerWorld() == EPlayerWorld::Mirror)
-            {
-                bMirrorTaken = true;
-            }
-        }
-
-        if (!bRealityTaken)
-        {
-            MSAState->SetPlayerWorld(EPlayerWorld::Reality);
-        }
-        else if (!bMirrorTaken)
-        {
-            MSAState->SetPlayerWorld(EPlayerWorld::Mirror);
-        }
-        else
-        {
-            UE_LOG(LogTemp, Warning, TEXT("Both world roles are occupied."));
-            return;
-        }
-    }
-
-    UE_LOG(
-        LogTemp,
-        Log,
-        TEXT("Assigned world: %s"),
-        MSAState->GetPlayerWorld() == EPlayerWorld::Reality
-        ? TEXT("Reality")
-        : TEXT("Mirror")
-    );
-
-    UE_LOG(
-        LogTemp,
-        Log,
-        TEXT("Player is waiting in the lobby.")
-    );
 }
 
 AActor* AMSAGameMode::ChoosePlayerStart_Implementation(
@@ -250,4 +186,89 @@ void AMSAGameMode::TrySwapRoles(
     Players[1]->SetPlayerWorld(FirstWorld);
 
     UE_LOG(LogTemp, Log, TEXT("Player world roles swapped."));
+}
+
+void AMSAGameMode::TryConfirmWorldRole(
+    APlayerController* RequestingPlayer,
+    EPlayerWorld DesiredWorld
+)
+{
+    if (!RequestingPlayer || !GameState || RequestingPlayer->GetPawn())
+    {
+        return;
+    }
+
+    AMSAPlayerState* RequestingState =
+        RequestingPlayer->GetPlayerState<AMSAPlayerState>();
+
+    if (!RequestingState ||
+        !GameState->PlayerArray.Contains(RequestingState))
+    {
+        return;
+    }
+
+    // Unassigned는 게임 시작 전 선택 취소에 사용한다.
+    if (DesiredWorld == EPlayerWorld::Unassigned)
+    {
+        RequestingState->SetPlayerWorld(EPlayerWorld::Unassigned);
+        return;
+    }
+
+    if (DesiredWorld != EPlayerWorld::Reality &&
+        DesiredWorld != EPlayerWorld::Mirror)
+    {
+        return;
+    }
+
+    APlayerController* OtherPlayer = nullptr;
+
+    for (APlayerState* State : GameState->PlayerArray)
+    {
+        AMSAPlayerState* OtherState = Cast<AMSAPlayerState>(State);
+        if (!OtherState || OtherState == RequestingState)
+        {
+            continue;
+        }
+
+        if (OtherState->GetPlayerWorld() == DesiredWorld)
+        {
+            UE_LOG(LogTemp, Warning, TEXT("World role is already taken."));
+            return;
+        }
+
+        if (OtherState->GetPlayerWorld() != EPlayerWorld::Unassigned)
+        {
+            OtherPlayer = Cast<APlayerController>(OtherState->GetOwner());
+        }
+    }
+
+    RequestingState->SetPlayerWorld(DesiredWorld);
+
+    UE_LOG(
+        LogTemp,
+        Log,
+        TEXT("World role confirmed: %s"),
+        DesiredWorld == EPlayerWorld::Reality
+        ? TEXT("Reality")
+        : TEXT("Mirror")
+    );
+
+    if (GameState->PlayerArray.Num() != 2 ||
+        !OtherPlayer || OtherPlayer->GetPawn())
+    {
+        return;
+    }
+
+    // 두 역할의 스폰 지점을 확인한 뒤 두 사람을 스폰한다.
+    AActor* FirstStart = ChoosePlayerStart_Implementation(RequestingPlayer);
+    AActor* SecondStart = ChoosePlayerStart_Implementation(OtherPlayer);
+
+    if (!FirstStart || !SecondStart)
+    {
+        UE_LOG(LogTemp, Error, TEXT("Cannot start: a role spawn is missing."));
+        return;
+    }
+
+    RestartPlayerAtPlayerStart(RequestingPlayer, FirstStart);
+    RestartPlayerAtPlayerStart(OtherPlayer, SecondStart);
 }
