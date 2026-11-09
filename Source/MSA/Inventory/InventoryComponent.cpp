@@ -29,6 +29,8 @@ bool UInventoryComponent::AddItem(FName ItemID){
 
     Items.Add(ItemID);
 
+    OnInventoryChanged.Broadcast();
+
     UE_LOG(LogTemp, Log, TEXT("[Inventory] Added: %s"), *ItemID.ToString());
 
     return true;
@@ -48,6 +50,8 @@ bool UInventoryComponent::RemoveItem(FName ItemID){
 
     Items.RemoveSingle(ItemID);
 
+    OnInventoryChanged.Broadcast();
+
     UE_LOG(LogTemp, Log, TEXT("[Inventory] Removed: %s"), *ItemID.ToString());
 
     return true;
@@ -62,6 +66,8 @@ int32 UInventoryComponent::GetItemCount() const{
 }
 
 void UInventoryComponent::OnRep_Items(){
+
+    OnInventoryChanged.Broadcast();
 
     UE_LOG(LogTemp, Log, TEXT("[Inventory] Items updated: %d"), Items.Num());
 }

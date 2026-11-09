@@ -5,6 +5,8 @@
 #include "Components/ActorComponent.h"
 #include "InventoryComponent.generated.h"
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnInventoryChanged);
+
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class MSA_API UInventoryComponent : public UActorComponent
 {
@@ -36,6 +38,10 @@ public:
     // 현재 아이템 개수
     UFUNCTION(BlueprintPure, Category = "Inventory")
     int32 GetItemCount() const;
+
+    // 인벤토리 변경 시 발생하는 이벤트
+    UPROPERTY(BlueprintAssignable, Category = "Inventory")
+    FOnInventoryChanged OnInventoryChanged;
 
 protected:
 
