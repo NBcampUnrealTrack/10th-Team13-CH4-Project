@@ -12,7 +12,7 @@ public class MSA : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[] {  });
 
-        //UMG ю╖а╛ ют╥б, Slate а║╟З ©╛╟А╪╠ ╠в╦╝╢б╣╔ ╩Г©К
+        //UMG Л°└Л═╞ Л·┘К═╔, Slate Л═░ЙЁ╪ Л≈╟Й╡╟Л└═ Й╥╦К╕╛К┼■К█╟ Л┌╛Л ╘
         PrivateDependencyModuleNames.AddRange(new string[] { "UMG", "Slate", "SlateCore" });
 
         // Uncomment if you are using Slate UI

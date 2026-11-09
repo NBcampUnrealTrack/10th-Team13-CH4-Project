@@ -23,6 +23,7 @@
 #include "../Puzzle/LightMirror.h"
 #include "../Puzzle/ConstellationGlobe.h"
 #include "../Puzzle/MagicPatternBoard.h"
+#include "../Puzzle/MagicPatternWidget.h"
 
 AArukielCharacter::AArukielCharacter()
 {
@@ -173,6 +174,15 @@ void AArukielCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			}
 		}
 	}
+
+	//캐릭터가 사라질 때 열려 있는 점판과 UI 입력 상태 정리
+	if (IsValid(MagicPatternWidget) && MagicPatternWidget->IsInViewport())
+	{
+		MagicPatternWidget->CloseBoard();
+	}
+
+	MagicPatternWidget = nullptr;
+
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -323,7 +333,9 @@ void AArukielCharacter::Interact() {
 
 		AActor* HitActor = HitResult.GetActor();
 
-		UE_LOG(LogTemp, Warning, TEXT("Hit Actor: %s"), *HitActor->GetName());
+		//E가 어느 부품에 맞았는지 확인 (테스트용)
+		UE_LOG(LogTemp, Warning, TEXT("Hit Actor: %s / Component: %s"),
+			*GetNameSafe(HitActor), *GetNameSafe(HitResult.GetComponent()));
 
 		// 1. 영사기인지 확인
 		if (ALightEmitter* Emitter = Cast<ALightEmitter>(HitActor)){
@@ -341,12 +353,35 @@ void AArukielCharacter::Interact() {
 		// 2. 거울인지 확인
 		if (ALightMirror* Mirror = Cast<ALightMirror>(HitActor))
 		{
-			ControlledMirror = Mirror;
+			const UPrimitiveComponent* HitComponent = HitResult.GetComponent();
 
-			GetCharacterMovement()->StopMovementImmediately();
-			ConsumeMovementInputVector();
+			if (Mirror->IsMirrorSurface(HitComponent))
+			{
+				//거울판을 보고 E를 누르면 판 분리
+				Mirror->SetMirrorAttached(false);
+				return;
+			}
 
-			Mirror->BeginControl();
+			if (Mirror->IsStand(HitComponent))
+			{
+				if (!Mirror->IsMirrorAttached())
+				{
+					//빈 받침대에 E를 누르면 같은 거울판을 재장착
+					Mirror->SetMirrorAttached(true);
+					return;
+				}
+
+				//거울판이 꽂힌 받침대를 선택하면 기존 회전 조작
+				ControlledMirror = Mirror;
+				GetCharacterMovement()->StopMovementImmediately();
+				ConsumeMovementInputVector();
+				Mirror->BeginControl();
+
+				//재장착과 실제 회전 조작 진입 구분 (테스트용)
+				UE_LOG(LogTemp, Warning, TEXT("Mirror control started: %s"),
+					*GetNameSafe(Mirror));
+			}
+
 			return;
 		}
 
@@ -380,10 +415,33 @@ void AArukielCharacter::Interact() {
 
 		if (AMagicPatternBoard* Board = Cast<AMagicPatternBoard>(HitActor))
 		{
-			//판이 해금됐고 아직 완료하지 않았을 때만 화면열기
-			if (Board->CanInteract())
+			//해금된 판만 열기, 이미 화면에 떠 있으면 중복 생성 안함
+			if (!Board->CanInteract() || (IsValid(MagicPatternWidget) && MagicPatternWidget->IsInViewport()))
 			{
-				OnMagicPatternBoardOpened(Board);
+				return;
+			}
+
+			APlayerController* PC = Cast<APlayerController>(GetController());
+			if (!PC || !PC->IsLocalController())
+			{
+				return;
+			}
+
+			//Class Defaults에서 지정한 디자인을 가져오기
+			UClass* WidgetClass = MagicPatternWidgetClass.Get();
+
+			if (!WidgetClass)
+			{
+				//디자인을 아직 지정하지 않았다면 기본 UI를 사용
+				WidgetClass = UMagicPatternWidget::StaticClass();
+			}
+
+			//E를 누른 플레이어를 소유자로 지정
+			MagicPatternWidget = CreateWidget<UMagicPatternWidget>(PC, WidgetClass);
+
+			if (MagicPatternWidget && !MagicPatternWidget->OpenBoard(Board))
+			{
+				MagicPatternWidget = nullptr;
 			}
 
 			return;

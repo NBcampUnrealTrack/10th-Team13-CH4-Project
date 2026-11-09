@@ -7,6 +7,9 @@
 class USceneComponent;
 class UStaticMeshComponent;
 
+//컴포넌트 구분을 위해 사용
+class UPrimitiveComponent;
+
 UCLASS()
 class MSA_API ALightMirror : public AActor
 {
@@ -34,6 +37,14 @@ public:
 
 	//상하 입력전달 (-1은 하, 1은 상)
 	void SetUpInput(float value);
+
+	//실제로 맞은 부분이 거울인지, 받침대인지 확인
+	bool IsMirrorSurface(const UPrimitiveComponent* Component) const;
+	bool IsStand(const UPrimitiveComponent* Component) const;
+
+	//현재 거울판이 장착 되어있는지 확인
+	bool IsMirrorAttached() const { return bMirrorAttached; }
+	void SetMirrorAttached(bool bAttached);
 
 protected:
 	//거울 액터의 위치와 회전 기준
@@ -67,6 +78,17 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mirror|Control", meta = (ClampMin = "0.0", ClampMax = "90.0"))
 	float MaxDownAngle = 90.0f;
 
+	//YawPivot을 따라 좌우로 회전
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mirror")
+	TObjectPtr<UStaticMeshComponent> StandMesh;
+
+	//거울판만 상하 회전축
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mirror")
+	TObjectPtr<USceneComponent> MirrorPivot;
+
+	//아래쪽 회전축, (거치대와 거울판)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mirror")
+	TObjectPtr<USceneComponent> YawPivot;
 private:
 	//조작 여부
 	bool bIsControlled = false;
@@ -81,5 +103,12 @@ private:
 
 	float CurrentPitch = 0.0f;
 
-	FQuat InitialRotation = FQuat::Identity;
+	//에디터에서 배치한 두 축의 초기 상대 회전을 각각 보존
+	FQuat InitialYawRotation = FQuat::Identity;
+	FQuat InitialPitchRotation = FQuat::Identity;
+
+	//처음은 거울 장착 (임시)
+	bool bMirrorAttached = true;
+
+
 };

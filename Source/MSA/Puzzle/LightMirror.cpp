@@ -9,8 +9,24 @@ ALightMirror::ALightMirror()
   SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
   SetRootComponent(SceneRoot);
 
+  //거치대의 좌우 회전축
+  YawPivot = CreateDefaultSubobject<USceneComponent>(TEXT("YawPivot"));
+  YawPivot->SetupAttachment(SceneRoot);
+  YawPivot->SetMobility(EComponentMobility::Movable);
+
+  StandMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StandMesh"));
+  StandMesh->SetupAttachment(YawPivot);
+  StandMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+  StandMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+  StandMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+
+  //거울판의 위치와 방향을 바꾸는 회전축
+  MirrorPivot = CreateDefaultSubobject<USceneComponent>(TEXT("MirrorPivot"));
+  MirrorPivot->SetupAttachment(YawPivot);
+  MirrorPivot->SetMobility(EComponentMobility::Movable);
+
   MirrorMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MirrorMesh"));
-  MirrorMesh->SetupAttachment(SceneRoot);
+  MirrorMesh->SetupAttachment(MirrorPivot);
   SceneRoot->SetMobility(EComponentMobility::Movable);
   MirrorMesh->SetMobility(EComponentMobility::Movable);
 
@@ -25,7 +41,13 @@ bool ALightMirror::CalculateReflection(const FVector& IncomingDirection, const F
 {
   OutDirection = FVector::ZeroVector;
 
-  const FVector MirrorFront = GetActorForwardVector();
+  //분리된 거울은 빛을 반사 X
+  if (!bMirrorAttached)
+  {
+    return false;
+  }
+
+  const FVector MirrorFront = MirrorPivot->GetForwardVector();
   const FVector Incoming = IncomingDirection.GetSafeNormal();
   const FVector Normal = SurfaceNormal.GetSafeNormal();
 
@@ -85,10 +107,22 @@ void ALightMirror::Tick(float DeltaTime)
     MaxUpAngle
   );
 
-  const FQuat LocalAimRotation =
-    FRotator(CurrentPitch, CurrentYaw, 0.0f).Quaternion();
+  //A/D는 아래쪽 로컬 Z축을 중심으로 거치대 회전
+  const FQuat LocalYaw =
+    FRotator(0.0f, CurrentYaw, 0.0f).Quaternion();
 
-  SetActorRotation(InitialRotation * LocalAimRotation);
+  //W/S는 양옆 핀을 잇는 로컬 Y축을 중심으로 판을회전
+  const FQuat LocalPitch =
+    FRotator(CurrentPitch, 0.0f, 0.0f).Quaternion();
+
+  YawPivot->SetRelativeRotation(InitialYawRotation * LocalYaw);
+  MirrorPivot->SetRelativeRotation(InitialPitchRotation * LocalPitch);
+
+  //키를 누르는 동안 매 프레임 찍힘 확인
+  UE_LOG(LogTemp, Warning, TEXT("Mirror X=%.2f Y=%.2f | Yaw=%.2f Pitch=%.2f"),
+    TurnInput, UpInput,
+    YawPivot->GetRelativeRotation().Yaw,
+    MirrorPivot->GetRelativeRotation().Pitch);
 }
 
 void ALightMirror::BeginControl()
@@ -117,12 +151,46 @@ void ALightMirror::SetUpInput(float Value)
   UpInput = bIsControlled ? FMath::Clamp(Value, -1.0f, 1.0f) : 0.0f;
 }
 
+bool ALightMirror::IsMirrorSurface(const UPrimitiveComponent* Component) const
+{
+  return bMirrorAttached && Component == MirrorMesh.Get();
+}
+
+bool ALightMirror::IsStand(const UPrimitiveComponent* Component) const
+{
+  return Component == StandMesh.Get();
+}
+
+void ALightMirror::SetMirrorAttached(bool bAttached)
+{
+  if (bMirrorAttached == bAttached)
+  {
+    return;
+  }
+
+  bMirrorAttached = bAttached;
+
+  //분리 시 남은 회전 입력값 지우기
+  if (!bMirrorAttached)
+  {
+    EndControl();
+  }
+
+  MirrorMesh->SetVisibility(bMirrorAttached);
+  MirrorMesh->SetCollisionEnabled(
+    bMirrorAttached
+    ? ECollisionEnabled::QueryOnly
+    : ECollisionEnabled::NoCollision
+  );
+}
+
 void ALightMirror::BeginPlay()
 {
   Super::BeginPlay();
 
-  //맵에서 지정한 거울 방향을 회전 기준으로 저장
-  InitialRotation = GetActorQuat();
+  //축의 초기 방향 기록
+  InitialYawRotation = YawPivot->GetRelativeRotation().Quaternion();
+  InitialPitchRotation = MirrorPivot->GetRelativeRotation().Quaternion();
   CurrentYaw = 0.0f;
 }
 
