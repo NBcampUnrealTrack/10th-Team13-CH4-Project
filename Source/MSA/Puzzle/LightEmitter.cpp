@@ -7,10 +7,12 @@
 #include "LightMirror.h"
 #include "LightReceiver.h"
 #include "ConstellationGlobe.h"
+#include "Net/UnrealNetwork.h"
 #include "Components/PrimitiveComponent.h"
 
 ALightEmitter::ALightEmitter()
 {
+	bReplicates = true;
  	//경로 갱신을 위한 Tick 활성화
 	PrimaryActorTick.bCanEverTick = true;
 
@@ -32,12 +34,14 @@ void ALightEmitter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	//발사 방향 먼저 변경
-	UpdateAim(DeltaTime);
+	// 회전은 서버에서 계산
+	if (HasAuthority())
+	{
+		UpdateAim(DeltaTime);
+	}
 
-	//매프레임 현재 위치와 방향을 기준으로 경오 계산
+	// 각 PC에서 현재 방향에 맞는 빛 표시
 	UpdateBeam();
-
 }
 
 void ALightEmitter::BeginControl()
@@ -196,6 +200,10 @@ void ALightEmitter::UpdateBeam()
 
 void ALightEmitter::UpdateAim(float DeltaTime)
 {
+	if (!HasAuthority())
+	{
+		return;
+	}
 	//조작중이 아니거나 회전축이 없으면 return
 	if (!bIsControlled || !AimPivot)
 	{
@@ -219,6 +227,12 @@ void ALightEmitter::UpdateAim(float DeltaTime)
 
 void ALightEmitter::UpdateReceiver(ALightReceiver* CurrentReceiver)
 {
+
+	if (!HasAuthority())
+	{
+		return;
+	}
+
 	ALightReceiver* OldReceiver = PreviousReceiver.Get();
 
 	if (OldReceiver == CurrentReceiver)
@@ -249,3 +263,21 @@ void ALightEmitter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+void ALightEmitter::GetLifetimeReplicatedProps(
+	TArray<FLifetimeProperty>& OutLifetimeProps
+) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(ALightEmitter, CurrentYaw);
+}
+
+void ALightEmitter::OnRep_CurrentYaw()
+{
+	if (AimPivot)
+	{
+		AimPivot->SetRelativeRotation(
+			FRotator(0.f, CurrentYaw, 0.f)
+		);
+	}
+}
