@@ -381,7 +381,7 @@ void AArukielCharacter::Interact() {
 			//판이 해금됐고 아직 완료하지 않았을 때만 화면열기
 			if (Board->CanInteract())
 			{
-				OnMagicPatternBoardOpened();
+				OnMagicPatternBoardOpened(Board);
 			}
 
 			return;
