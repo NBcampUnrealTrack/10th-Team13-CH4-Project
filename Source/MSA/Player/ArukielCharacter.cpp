@@ -17,6 +17,8 @@
 #include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"
 
+#include "../MSAPlayerState.h"
+
 #include "../Puzzle/LightEmitter.h"
 #include "../Puzzle/LightMirror.h"
 #include "../Puzzle/ConstellationGlobe.h"
@@ -228,8 +230,7 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 	//발사기를 조작하는 동안 좌우 회전 입력 전달
 	if (ALightEmitter* Emitter = ControlledEmitter.Get())
 	{
-		Emitter->SetTurnInput(Input.X);
-
+		SendEmitterTurnInput(Input.X);
 		return;
 	}
 
@@ -344,7 +345,8 @@ void AArukielCharacter::Interact() {
 			GetCharacterMovement()->StopMovementImmediately();
 			ConsumeMovementInputVector();
 
-			Emitter->BeginControl();
+			LastSentEmitterTurnInput = 0.f;
+			ServerBeginEmitterControl(Emitter);
 			return;
 		}
 
@@ -550,7 +552,7 @@ void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
 	//키를 놓은뒤 계속 회전 방지
 	if (ALightEmitter* Emitter = ControlledEmitter.Get())
 	{
-		Emitter->SetTurnInput(0.f);
+		SendEmitterTurnInput(0.f);
 	}
 
 	if (ALightMirror* Mirror = ControlledMirror.Get())
@@ -567,13 +569,18 @@ void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
 
 void AArukielCharacter::StopEmitterControl()
 {
-	if (ALightEmitter* Emitter = ControlledEmitter.Get())
+	if (HasAuthority())
 	{
-		Emitter->EndControl();
+		// 서버에서는 캐릭터 제거 시에도 영사기 입력 정리
+		ServerEndEmitterControl_Implementation();
+	}
+	else if (IsLocallyControlled() && ControlledEmitter.IsValid())
+	{
+		ServerEndEmitterControl();
 	}
 
-	//다시 캐릭터 이동으로 처리
 	ControlledEmitter.Reset();
+	LastSentEmitterTurnInput = 0.f;
 }
 
 void AArukielCharacter::StartInspect(){
@@ -712,4 +719,131 @@ void AArukielCharacter::TogglePauseMenu(){
 	UE_LOG(LogTemp, Warning, TEXT("Pause Menu Input Pressed!"));
 
 	OnPauseMenuRequested();
+}
+
+void AArukielCharacter::ServerBeginEmitterControl_Implementation(
+	ALightEmitter* Emitter
+)
+{
+	if (!IsValid(Emitter) || !FirstPersonCamera || !GetWorld())
+	{
+		ClientRejectEmitterControl(Emitter);
+		return;
+	}
+
+	const AMSAPlayerState* MSAState =
+		GetPlayerState<AMSAPlayerState>();
+
+	if (!MSAState ||
+		MSAState->GetPlayerWorld() != EPlayerWorld::Reality)
+	{
+		ClientRejectEmitterControl(Emitter);
+		return;
+	}
+
+	const FVector Start =
+		FirstPersonCamera->GetComponentLocation();
+
+	const FVector End =
+		Start + GetBaseAimRotation().Vector() * 300.f;
+
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+
+	FHitResult Hit;
+
+	if (!GetWorld()->LineTraceSingleByChannel(
+		Hit,
+		Start,
+		End,
+		ECC_Visibility,
+		Params
+	) || Hit.GetActor() != Emitter)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Emitter control rejected: target is out of reach or blocked.")
+		);
+
+		ClientRejectEmitterControl(Emitter);
+		return;
+	}
+
+	ServerEndEmitterControl_Implementation();
+
+	ServerControlledEmitter = Emitter;
+	Emitter->BeginControl();
+
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("Server: emitter control started.")
+	);
+}
+
+
+
+void AArukielCharacter::ServerSetEmitterTurnInput_Implementation(
+	float Value
+)
+{
+	if (!FMath::IsFinite(Value))
+	{
+		return;
+	}
+
+	if (ALightEmitter* Emitter = ServerControlledEmitter.Get())
+	{
+		Emitter->SetTurnInput(FMath::Clamp(Value, -1.f, 1.f));
+	}
+}
+
+void AArukielCharacter::ServerEndEmitterControl_Implementation()
+{
+	if (ALightEmitter* Emitter = ServerControlledEmitter.Get())
+	{
+		Emitter->EndControl();
+	}
+
+	ServerControlledEmitter.Reset();
+}
+
+void AArukielCharacter::SendEmitterTurnInput(float Value)
+{
+	if (!IsLocallyControlled() || !ControlledEmitter.IsValid() ||
+		!FMath::IsFinite(Value))
+	{
+		return;
+	}
+
+	const float ClampedValue = FMath::Clamp(Value, -1.f, 1.f);
+
+	if (FMath::IsNearlyEqual(
+		LastSentEmitterTurnInput,
+		ClampedValue
+	))
+	{
+		return;
+	}
+
+	LastSentEmitterTurnInput = ClampedValue;
+	ServerSetEmitterTurnInput(ClampedValue);
+}
+
+void AArukielCharacter::ClientRejectEmitterControl_Implementation(
+	ALightEmitter* Emitter
+)
+{
+	if (ControlledEmitter.Get() == Emitter)
+	{
+		ControlledEmitter.Reset();
+		LastSentEmitterTurnInput = 0.f;
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Emitter control was rejected by the server.")
+		);
+	}
 }

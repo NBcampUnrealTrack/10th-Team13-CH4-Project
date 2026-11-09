@@ -22,4 +22,7 @@ public:
 		APlayerController* RequestingPlayer,
 		EPlayerWorld DesiredWorld
 	);
+	virtual bool PlayerCanRestart_Implementation(
+		APlayerController* Player
+	) override;
 };
