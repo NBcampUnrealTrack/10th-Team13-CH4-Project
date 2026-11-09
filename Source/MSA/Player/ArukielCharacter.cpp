@@ -21,6 +21,7 @@
 #include "../Puzzle/LightMirror.h"
 #include "../Puzzle/ConstellationGlobe.h"
 #include "../Puzzle/MagicPatternBoard.h"
+#include "../Puzzle/MagicPatternWidget.h"
 
 AArukielCharacter::AArukielCharacter()
 {
@@ -171,6 +172,15 @@ void AArukielCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			}
 		}
 	}
+
+	//캐릭터가 사라질 때 열려 있는 점판과 UI 입력 상태 정리
+	if (IsValid(MagicPatternWidget) && MagicPatternWidget->IsInViewport())
+	{
+		MagicPatternWidget->CloseBoard();
+	}
+
+	MagicPatternWidget = nullptr;
+
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -378,10 +388,33 @@ void AArukielCharacter::Interact() {
 
 		if (AMagicPatternBoard* Board = Cast<AMagicPatternBoard>(HitActor))
 		{
-			//판이 해금됐고 아직 완료하지 않았을 때만 화면열기
-			if (Board->CanInteract())
+			//해금된 판만 열기, 이미 화면에 떠 있으면 중복 생성 안함
+			if (!Board->CanInteract() || (IsValid(MagicPatternWidget) && MagicPatternWidget->IsInViewport()))
 			{
-				OnMagicPatternBoardOpened(Board);
+				return;
+			}
+
+			APlayerController* PC = Cast<APlayerController>(GetController());
+			if (!PC || !PC->IsLocalController())
+			{
+				return;
+			}
+
+			//Class Defaults에서 지정한 디자인을 가져오기
+			UClass* WidgetClass = MagicPatternWidgetClass.Get();
+
+			if (!WidgetClass)
+			{
+				//디자인을 아직 지정하지 않았다면 기본 UI를 사용
+				WidgetClass = UMagicPatternWidget::StaticClass();
+			}
+
+			//E를 누른 플레이어를 소유자로 지정
+			MagicPatternWidget = CreateWidget<UMagicPatternWidget>(PC, WidgetClass);
+
+			if (MagicPatternWidget && !MagicPatternWidget->OpenBoard(Board))
+			{
+				MagicPatternWidget = nullptr;
 			}
 
 			return;

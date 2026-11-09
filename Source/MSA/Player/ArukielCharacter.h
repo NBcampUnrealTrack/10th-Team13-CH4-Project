@@ -19,6 +19,8 @@ class ALightMirror;
 //수정구슬
 class AConstellationGlobe;
 class AMagicPatternBoard;
+class UMagicPatternWidget;
+
 
 UCLASS()
 class MSA_API AArukielCharacter : public ACharacter
@@ -158,6 +160,14 @@ private:
 
 	//구슬 조작을 종료
 	void StopGlobeControl();
+
+	//같은 플레이어에게 점판이 중복으로 열리지 않도록 참조 보관
+	UPROPERTY(Transient)
+	TObjectPtr<UMagicPatternWidget> MagicPatternWidget;
+
+	//사용할 디자인 클래스를 지정
+	UPROPERTY(EditDefaultsOnly, Category = "Magic Pattern")
+	TSubclassOf<UMagicPatternWidget> MagicPatternWidgetClass;
 
 protected:
 	//해금된 마법진 판과 상호작용했을 때 화면열기
