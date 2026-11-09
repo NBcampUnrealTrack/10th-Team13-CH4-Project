@@ -193,6 +193,17 @@ void AMSAGameMode::TryConfirmWorldRole(
     EPlayerWorld DesiredWorld
 )
 {
+    UE_LOG(
+        LogTemp,
+        Warning,
+        TEXT("Role request: Controller=%s / Role=%d / Pawn=%s / Players=%d"),
+        *GetNameSafe(RequestingPlayer),
+        static_cast<int32>(DesiredWorld),
+        *GetNameSafe(
+            RequestingPlayer ? RequestingPlayer->GetPawn() : nullptr
+        ),
+        GameState ? GameState->PlayerArray.Num() : -1
+    );
     if (!RequestingPlayer || !GameState || RequestingPlayer->GetPawn())
     {
         return;
@@ -271,4 +282,28 @@ void AMSAGameMode::TryConfirmWorldRole(
 
     RestartPlayerAtPlayerStart(RequestingPlayer, FirstStart);
     RestartPlayerAtPlayerStart(OtherPlayer, SecondStart);
+}
+
+bool AMSAGameMode::PlayerCanRestart_Implementation(
+    APlayerController* Player
+)
+{
+    if (!GameState || GameState->PlayerArray.Num() != 2)
+    {
+        return false;
+    }
+
+    for (APlayerState* State : GameState->PlayerArray)
+    {
+        const AMSAPlayerState* MSAState =
+            Cast<AMSAPlayerState>(State);
+
+        if (!MSAState ||
+            MSAState->GetPlayerWorld() == EPlayerWorld::Unassigned)
+        {
+            return false;
+        }
+    }
+
+    return Super::PlayerCanRestart_Implementation(Player);
 }

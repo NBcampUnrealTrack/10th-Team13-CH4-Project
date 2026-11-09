@@ -144,6 +144,26 @@ private:
 	// 조사 종료
 	void StopInspect();
 
+	UFUNCTION(Server, Reliable)
+	void ServerBeginEmitterControl(ALightEmitter* Emitter);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetEmitterTurnInput(float Value);
+
+	UFUNCTION(Server, Reliable)
+	void ServerEndEmitterControl();
+
+	// 서버에서 실제로 조작 중인 영사기
+	TWeakObjectPtr<ALightEmitter> ServerControlledEmitter;
+
+	// 같은 회전 입력을 매 프레임 보내지 않기 위한 값
+	float LastSentEmitterTurnInput = 0.f;
+
+	UFUNCTION(Client, Reliable)
+	void ClientRejectEmitterControl(ALightEmitter* Emitter);
+
+	void SendEmitterTurnInput(float Value);
+
 private:
 	TWeakObjectPtr<ALightMirror> ControlledMirror;
 

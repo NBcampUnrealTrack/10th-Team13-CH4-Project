@@ -15,6 +15,10 @@ class MSA_API ALightReceiver : public AActor
 public:
 	ALightReceiver();
 
+	virtual void GetLifetimeReplicatedProps(
+		TArray<FLifetimeProperty>& OutLifetimeProps
+	) const override;
+
 	//발사기가 비추기 시작 및 벗어날때 호출
 	void SetLightSource(AActor* Source, bool bReceiving);
 
@@ -26,9 +30,12 @@ protected:
   UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Receiver")
   TObjectPtr<UStaticMeshComponent> ReceiverMesh;
 
-  //현재 빛을 받고 있는 상태인가
-  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Receiver")
+  UPROPERTY(ReplicatedUsing = OnRep_IsActive, VisibleAnywhere,
+	  BlueprintReadOnly, Category = "Receiver")
   bool bIsActive = false;
+
+  UFUNCTION()
+  void OnRep_IsActive();
 
   //연출 이벤트
   UFUNCTION(BlueprintImplementableEvent, Category = "Receiver",

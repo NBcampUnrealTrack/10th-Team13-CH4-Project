@@ -1,11 +1,13 @@
 #include "LightReceiver.h"
 
 #include "Components/SceneComponent.h"
+#include "Net/UnrealNetwork.h"
 #include "Components/StaticMeshComponent.h"
 
 
 ALightReceiver::ALightReceiver()
 {
+    bReplicates = true;
 	PrimaryActorTick.bCanEverTick = false;
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
@@ -21,7 +23,7 @@ ALightReceiver::ALightReceiver()
 
 void ALightReceiver::SetLightSource(AActor* Source, bool bReceiving)
 {
-  if (!Source)
+  if (!HasAuthority() || !Source)
   {
     return;
   }
@@ -70,3 +72,24 @@ void ALightReceiver::SetLightSource(AActor* Source, bool bReceiving)
   OnActivationChanged(bIsActive);
 }
 
+void ALightReceiver::GetLifetimeReplicatedProps(
+    TArray<FLifetimeProperty>& OutLifetimeProps
+) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    DOREPLIFETIME(ALightReceiver, bIsActive);
+}
+
+void ALightReceiver::OnRep_IsActive()
+{
+    UE_LOG(
+        LogTemp,
+        Log,
+        TEXT("%s: replicated receiver state = %s"),
+        *GetName(),
+        bIsActive ? TEXT("Active") : TEXT("Inactive")
+    );
+
+    OnActivationChanged(bIsActive);
+}

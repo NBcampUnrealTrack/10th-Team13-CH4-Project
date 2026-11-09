@@ -24,6 +24,10 @@ public:
 	//플레이어가 상호작용을 끝낼 때
 	void EndControl();
 
+	virtual void GetLifetimeReplicatedProps(
+		TArray<FLifetimeProperty>& OutLifetimeProps
+	) const override;
+
 	//플레이어의 좌우 입력 전달 (-1: 왼쪽, 0: 정지, 1: 오른쪽)
 	void SetTurnInput(float Value);
 protected:
@@ -72,8 +76,11 @@ private:
 	//플레이어에게 전달 받은 좌우 입력값
 	float TurnInput = 0.f;
 
-	//초기 방향을 기준으로 현재 회전한 각도
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentYaw)
 	float CurrentYaw = 0.f;
+
+	UFUNCTION()
+	void OnRep_CurrentYaw();
 
 	//입력값과 경과 시간으로 회전
 	void UpdateAim(float DeltaTime);
