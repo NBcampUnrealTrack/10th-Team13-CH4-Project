@@ -142,6 +142,12 @@ void ALightEmitter::UpdateBeam()
 
 		if (const ALightMirror* Mirror = Cast<ALightMirror>(Hit.GetActor()))
 		{
+			//실제 거울판에 맞았을 때만 계산
+			if (!Mirror->IsMirrorSurface(Hit.GetComponent()))
+			{
+				break;
+			}
+
 			//거울은 기존 앞면 판정과 반사 규칙 유지
 			if (!Mirror->CalculateReflection(
 				Direction, Hit.ImpactNormal, ReflectedDirection))

@@ -332,7 +332,9 @@ void AArukielCharacter::Interact() {
 
 		AActor* HitActor = HitResult.GetActor();
 
-		UE_LOG(LogTemp, Warning, TEXT("Hit Actor: %s"), *HitActor->GetName());
+		//E가 어느 부품에 맞았는지 확인 (테스트용)
+		UE_LOG(LogTemp, Warning, TEXT("Hit Actor: %s / Component: %s"),
+			*GetNameSafe(HitActor), *GetNameSafe(HitResult.GetComponent()));
 
 		// 1. 영사기인지 확인
 		if (ALightEmitter* Emitter = Cast<ALightEmitter>(HitActor)){
@@ -349,12 +351,35 @@ void AArukielCharacter::Interact() {
 		// 2. 거울인지 확인
 		if (ALightMirror* Mirror = Cast<ALightMirror>(HitActor))
 		{
-			ControlledMirror = Mirror;
+			const UPrimitiveComponent* HitComponent = HitResult.GetComponent();
 
-			GetCharacterMovement()->StopMovementImmediately();
-			ConsumeMovementInputVector();
+			if (Mirror->IsMirrorSurface(HitComponent))
+			{
+				//거울판을 보고 E를 누르면 판 분리
+				Mirror->SetMirrorAttached(false);
+				return;
+			}
 
-			Mirror->BeginControl();
+			if (Mirror->IsStand(HitComponent))
+			{
+				if (!Mirror->IsMirrorAttached())
+				{
+					//빈 받침대에 E를 누르면 같은 거울판을 재장착
+					Mirror->SetMirrorAttached(true);
+					return;
+				}
+
+				//거울판이 꽂힌 받침대를 선택하면 기존 회전 조작
+				ControlledMirror = Mirror;
+				GetCharacterMovement()->StopMovementImmediately();
+				ConsumeMovementInputVector();
+				Mirror->BeginControl();
+
+				//재장착과 실제 회전 조작 진입 구분 (테스트용)
+				UE_LOG(LogTemp, Warning, TEXT("Mirror control started: %s"),
+					*GetNameSafe(Mirror));
+			}
+
 			return;
 		}
 
