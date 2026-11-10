@@ -23,6 +23,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Magic Pattern")
 	bool SubmitPattern(const TArray<int32>& EnteredNodes);
 
+	virtual void GetLifetimeReplicatedProps(
+		TArray<FLifetimeProperty>& OutLifetimeProps
+	) const override;
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Magic Pattern")
 	TObjectPtr<UBoxComponent> InteractionBox;
@@ -36,10 +40,10 @@ protected:
 	void OnPatternSolved();
 
 public:	
-	//수정구슬 맞추기 전에는 false
+	UPROPERTY(Replicated)
 	bool bIsUnlocked = false;
 
-	//완료시 조작 불가
+	UPROPERTY(Replicated)
 	bool bIsSolved = false;
 
 };

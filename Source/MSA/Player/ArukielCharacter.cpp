@@ -234,7 +234,7 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 	{
 		if (AConstellationGlobe* Globe = ControlledGlobe.Get())
 		{
-			Globe->SetRotationInput(Input);
+			SendGlobeRotationInput(Input);
 		}
 
 		return;
@@ -466,11 +466,13 @@ void AArukielCharacter::Interact() {
 
 			//지팡이를 사용 중이었다면 관측 전에 종료
 			StopLightMagic();
-
-			Globe->BeginControl();
+			LastSentGlobeRotationInput = FVector2D::ZeroVector;
+			Globe->SetObservationActive(true);
 
 			//수정구슬 액터의 ObservationCamera를 관측 화면 사용
 			PC->SetViewTargetWithBlend(Globe, 0.25f);
+
+			ServerBeginGlobeControl(Globe);
 			return;
 		}
 
@@ -649,7 +651,7 @@ void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
 
 	if (AConstellationGlobe* Globe = ControlledGlobe.Get())
 	{
-		Globe->SetRotationInput(FVector2D::ZeroVector);
+		SendGlobeRotationInput(FVector2D::ZeroVector);
 	}
 }
 
@@ -725,6 +727,16 @@ void AArukielCharacter::StopMirrorControl()
 
 void AArukielCharacter::StopGlobeControl()
 {
+	// 서버의 캐릭터가 제거될 때도 입력 정리
+	if (HasAuthority())
+	{
+		ServerEndGlobeControl_Implementation();
+	}
+	else if (IsLocallyControlled() && ControlledGlobe.IsValid())
+	{
+		ServerEndGlobeControl();
+	}
+
 	if (!bIsControllingGlobe)
 	{
 		return;
@@ -732,22 +744,25 @@ void AArukielCharacter::StopGlobeControl()
 
 	if (AConstellationGlobe* Globe = ControlledGlobe.Get())
 	{
-		Globe->EndControl();
+		Globe->SetObservationActive(false);
 	}
 
-	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	APlayerController* PC =
+		Cast<APlayerController>(GetController());
+
+	if (PC && PC->IsLocalController())
 	{
-		//이전 카메라 대상이 사라졌다면 캐릭터 시점으로 복구
 		AActor* RestoreTarget = PreviousGlobeViewTarget.Get();
 
 		PC->SetViewTargetWithBlend(
 			RestoreTarget ? RestoreTarget : this,
-			0.0f
+			0.f
 		);
 	}
 
 	ControlledGlobe.Reset();
 	PreviousGlobeViewTarget.Reset();
+	LastSentGlobeRotationInput = FVector2D::ZeroVector;
 	bIsControllingGlobe = false;
 }
 
@@ -930,6 +945,196 @@ void AArukielCharacter::ClientRejectEmitterControl_Implementation(
 			LogTemp,
 			Warning,
 			TEXT("Emitter control was rejected by the server.")
+		);
+	}
+}
+
+void AArukielCharacter::ServerBeginGlobeControl_Implementation(
+	AConstellationGlobe* Globe
+)
+{
+	if (!IsValid(Globe) || !FirstPersonCamera || !GetWorld())
+	{
+		ClientRejectGlobeControl(Globe);
+		return;
+	}
+
+	const AMSAPlayerState* MSAState =
+		GetPlayerState<AMSAPlayerState>();
+
+	if (!MSAState ||
+		MSAState->GetPlayerWorld() != EPlayerWorld::Reality)
+	{
+		ClientRejectGlobeControl(Globe);
+		return;
+	}
+
+	// 서버에서도 가까이 있는 구슬을 보고 있는지 확인
+	const FVector Start = FirstPersonCamera->GetComponentLocation();
+	const FVector End =
+		Start + GetBaseAimRotation().Vector() * 300.f;
+
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+
+	FHitResult Hit;
+
+	if (!GetWorld()->LineTraceSingleByChannel(
+		Hit,
+		Start,
+		End,
+		ECC_Visibility,
+		Params
+	) || Hit.GetActor() != Globe)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Globe control rejected: target is out of reach or blocked.")
+		);
+
+		ClientRejectGlobeControl(Globe);
+		return;
+	}
+
+	ServerEndGlobeControl_Implementation();
+
+	ServerControlledGlobe = Globe;
+	Globe->BeginControl();
+
+	UE_LOG(LogTemp, Log, TEXT("Server: globe control started."));
+}
+
+void AArukielCharacter::ServerSetGlobeRotationInput_Implementation(
+	FVector2D Value
+)
+{
+	if (!FMath::IsFinite(Value.X) || !FMath::IsFinite(Value.Y))
+	{
+		return;
+	}
+
+	if (AConstellationGlobe* Globe = ServerControlledGlobe.Get())
+	{
+		Globe->SetRotationInput(Value.GetClampedToMaxSize(1.f));
+	}
+}
+
+void AArukielCharacter::ServerEndGlobeControl_Implementation()
+{
+	if (AConstellationGlobe* Globe = ServerControlledGlobe.Get())
+	{
+		Globe->EndControl();
+	}
+
+	ServerControlledGlobe.Reset();
+}
+
+
+void AArukielCharacter::SendGlobeRotationInput(
+	const FVector2D& Value
+)
+{
+	if (!IsLocallyControlled() || !ControlledGlobe.IsValid() ||
+		!FMath::IsFinite(Value.X) || !FMath::IsFinite(Value.Y))
+	{
+		return;
+	}
+
+	const FVector2D Input = Value.GetClampedToMaxSize(1.f);
+
+	if (LastSentGlobeRotationInput.Equals(Input))
+	{
+		return;
+	}
+
+	LastSentGlobeRotationInput = Input;
+	ServerSetGlobeRotationInput(Input);
+}
+
+void AArukielCharacter::ClientRejectGlobeControl_Implementation(
+	AConstellationGlobe* Globe
+)
+{
+	if (ControlledGlobe.Get() == Globe)
+	{
+		StopGlobeControl();
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Globe control was rejected by the server.")
+		);
+	}
+}
+
+void AArukielCharacter::SubmitMagicPattern(
+	AMagicPatternBoard* Board,
+	const TArray<int32>& EnteredNodes
+)
+{
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
+
+	ServerSubmitMagicPattern(Board, EnteredNodes);
+}
+
+void AArukielCharacter::ServerSubmitMagicPattern_Implementation(
+	AMagicPatternBoard* Board,
+	const TArray<int32>& EnteredNodes
+)
+{
+	const AMSAPlayerState* MSAState =
+		GetPlayerState<AMSAPlayerState>();
+
+	if (!IsValid(Board) || !FirstPersonCamera ||
+		!MSAState ||
+		MSAState->GetPlayerWorld() != EPlayerWorld::Mirror ||
+		!Board->CanInteract() ||
+		EnteredNodes.Num() < 2 ||
+		EnteredNodes.Num() > 16)
+	{
+		ClientReceiveMagicPatternResult(Board, false);
+		return;
+	}
+
+	// 보드 중심과 카메라의 거리 검사
+	// 상호작용 박스 크기를 고려해 450cm까지 허용
+	const float DistanceSquared = FVector::DistSquared(
+		FirstPersonCamera->GetComponentLocation(),
+		Board->GetActorLocation()
+	);
+
+	if (DistanceSquared > FMath::Square(450.f))
+	{
+		ClientReceiveMagicPatternResult(Board, false);
+		return;
+	}
+
+	const bool bSuccess = Board->SubmitPattern(EnteredNodes);
+
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("Server: magic pattern submission = %s"),
+		bSuccess ? TEXT("Success") : TEXT("Failed")
+	);
+
+	ClientReceiveMagicPatternResult(Board, bSuccess);
+}
+
+void AArukielCharacter::ClientReceiveMagicPatternResult_Implementation(
+	AMagicPatternBoard* Board,
+	bool bSuccess
+)
+{
+	if (IsValid(MagicPatternWidget))
+	{
+		MagicPatternWidget->HandleSubmissionResult(
+			Board,
+			bSuccess
 		);
 	}
 }

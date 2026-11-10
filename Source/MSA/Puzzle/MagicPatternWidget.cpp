@@ -7,6 +7,8 @@
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
 
+#include "../Player/ArukielCharacter.h"
+
 namespace
 {
   constexpr int32 GridSize = 4;
@@ -41,6 +43,8 @@ bool UMagicPatternWidget::OpenBoard(AMagicPatternBoard* Board)
   }
 
   TargetBoard = Board;
+  bSubmissionPending = false;
+  EnteredNodes.Reset();
 
   //위젯을 화면에 붙인 뒤 키보드 포커스를 넘기기
   SetIsFocusable(true);
@@ -62,6 +66,7 @@ bool UMagicPatternWidget::OpenBoard(AMagicPatternBoard* Board)
 
 void UMagicPatternWidget::CloseBoard()
 {
+  bSubmissionPending = false;
   bIsDrawing = false;
   EnteredNodes.Reset();
   TargetBoard.Reset();
@@ -79,9 +84,10 @@ void UMagicPatternWidget::CloseBoard()
 FReply UMagicPatternWidget::NativeOnPreviewKeyDown(
   const FGeometry& Geometry, const FKeyEvent& Event)
 {
+
   if (Event.GetKey() == EKeys::E)
   {
-    if (Event.IsRepeat())
+    if (Event.IsRepeat() || bSubmissionPending)
     {
       return FReply::Handled();
     }
@@ -172,6 +178,11 @@ void UMagicPatternWidget::AddDotsAlongSegment(
 FReply UMagicPatternWidget::NativeOnMouseButtonDown(
   const FGeometry& Geometry, const FPointerEvent& Event)
 {
+   if (bSubmissionPending)
+   {
+        return FReply::Handled();
+   }
+
   if (Event.GetEffectingButton() != EKeys::LeftMouseButton || bIsDrawing)
   {
     return FReply::Unhandled();
@@ -211,37 +222,39 @@ FReply UMagicPatternWidget::NativeOnMouseMove(
 }
 
 FReply UMagicPatternWidget::NativeOnMouseButtonUp(
-  const FGeometry& Geometry, const FPointerEvent& Event)
+    const FGeometry& Geometry,
+    const FPointerEvent& Event
+)
 {
-  if (!bIsDrawing || Event.GetEffectingButton() != EKeys::LeftMouseButton)
-  {
-    return FReply::Unhandled();
-  }
-
-  //놓는 순간까지 이동한 마지막 구간도 입력에 포함
-  const FVector2D EndCursor =
-    Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
-  AddDotsAlongSegment(Geometry, CursorLocal, EndCursor);
-  bIsDrawing = false;
-
-  if (AMagicPatternBoard* Board = TargetBoard.Get())
-  {
-    //위젯은 입력만 전달하고 정답 판정은 기존액터가 판정
-    if (Board->SubmitPattern(EnteredNodes))
+    if (!bIsDrawing ||
+        Event.GetEffectingButton() != EKeys::LeftMouseButton)
     {
-      CloseBoard();
-      return FReply::Handled().ReleaseMouseCapture();
+        return FReply::Unhandled();
     }
 
-    //오답이면 경로만 지워 같은 판에서 다시 시도
-    EnteredNodes.Reset();
-  }
-  else
-  {
-    CloseBoard();
-  }
+    const FVector2D EndCursor =
+        Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
 
-  return FReply::Handled().ReleaseMouseCapture();
+    AddDotsAlongSegment(Geometry, CursorLocal, EndCursor);
+    bIsDrawing = false;
+
+    AMagicPatternBoard* Board = TargetBoard.Get();
+
+    APlayerController* PC = GetOwningPlayer();
+    AArukielCharacter* Character =
+        PC ? Cast<AArukielCharacter>(PC->GetPawn()) : nullptr;
+
+    if (!IsValid(Board) || !Character)
+    {
+        CloseBoard();
+        return FReply::Handled().ReleaseMouseCapture();
+    }
+
+    // 호스트에서는 결과가 즉시 올 수도 있어 요청 전에 설정
+    bSubmissionPending = true;
+    Character->SubmitMagicPattern(Board, EnteredNodes);
+
+    return FReply::Handled().ReleaseMouseCapture();
 }
 
 void UMagicPatternWidget::NativeOnMouseCaptureLost(
@@ -322,4 +335,35 @@ int32 UMagicPatternWidget::NativePaint(
   }
 
   return LineLayer + 1;
+}
+
+void UMagicPatternWidget::HandleSubmissionResult(
+    AMagicPatternBoard* Board,
+    bool bSuccess
+)
+{
+    if (!IsInViewport() ||
+        !bSubmissionPending ||
+        TargetBoard.Get() != Board)
+    {
+        return;
+    }
+
+    bSubmissionPending = false;
+
+    UE_LOG(
+        LogTemp,
+        Log,
+        TEXT("Magic pattern result received: %s"),
+        bSuccess ? TEXT("Success") : TEXT("Failed")
+    );
+
+    if (bSuccess)
+    {
+        CloseBoard();
+    }
+    else
+    {
+        EnteredNodes.Reset();
+    }
 }

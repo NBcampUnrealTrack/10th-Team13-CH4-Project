@@ -17,6 +17,11 @@ public:
 
 	void CloseBoard();
 
+    void HandleSubmissionResult(
+        AMagicPatternBoard* Board,
+        bool bSuccess
+    );
+
 protected:
   virtual TSharedRef<SWidget> RebuildWidget() override;
 
@@ -61,4 +66,6 @@ private:
     const FGeometry& Geometry,
     const FVector2D& From,
     const FVector2D& To);
+
+  bool bSubmissionPending = false;
 };

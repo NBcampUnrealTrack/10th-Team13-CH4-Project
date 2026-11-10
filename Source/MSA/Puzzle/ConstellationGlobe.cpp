@@ -5,10 +5,12 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Net/UnrealNetwork.h"
 #include "MagicPatternBoard.h"
 
 AConstellationGlobe::AConstellationGlobe()
 {
+    bReplicates = true;
 	PrimaryActorTick.bCanEverTick = true;
 
   SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
@@ -86,44 +88,46 @@ AConstellationGlobe::AConstellationGlobe()
 
 void AConstellationGlobe::BeginPlay()
 {
-	Super::BeginPlay();
+    Super::BeginPlay();
 
-  //한 판에 하나의 문양을 선택
-  SelectPattern();
-
-  //초기 회전으로 별 배치 틀기
-  CurrentRotation = FRotator(
-    InitialRotation.Pitch,
-    InitialRotation.Yaw,
-    0.0f
-  );
-
-  if (bRandomizeInitialRotation)
-  {
-    const float Pitch = FMath::FRandRange(20.0f, 45.0f);
-    const float Yaw = FMath::FRandRange(35.0f, 80.0f);
-
-    CurrentRotation = FRotator(
-      FMath::RandBool() ? Pitch : -Pitch,
-      FMath::RandBool() ? Yaw : -Yaw,
-      0.0f
-    );
-  }
-
-  //시작 각도를 실제 별 회전축 반영
-  RotationPivot->SetRelativeRotation(CurrentRotation);
-
-  //개발용 카메라 전환
-  if (bPreviewCameraOnStart)
-  {
-    if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+    if (HasAuthority())
     {
-      if (PC->IsLocalController())
-      {
-        PC->SetViewTargetWithBlend(this, 0.0f);
-      }
+        SelectPattern();
+
+        CurrentRotation = FRotator(
+            InitialRotation.Pitch,
+            InitialRotation.Yaw,
+            0.f
+        );
+
+        if (bRandomizeInitialRotation)
+        {
+            const float Pitch = FMath::FRandRange(20.f, 45.f);
+            const float Yaw = FMath::FRandRange(35.f, 80.f);
+
+            CurrentRotation = FRotator(
+                FMath::RandBool() ? Pitch : -Pitch,
+                FMath::RandBool() ? Yaw : -Yaw,
+                0.f
+            );
+        }
     }
-  }
+
+    // 서버 초기값 또는 이미 받은 복제값을 화면에 반영
+    OnRep_CurrentRotation();
+
+    // 자동 카메라 미리보기는 혼자 실행할 때 사용
+    if (bPreviewCameraOnStart && GetNetMode() == NM_Standalone)
+    {
+        if (APlayerController* PC =
+            GetWorld()->GetFirstPlayerController())
+        {
+            if (PC->IsLocalController())
+            {
+                PC->SetViewTargetWithBlend(this, 0.f);
+            }
+        }
+    }
 }
 
 FVector AConstellationGlobe::GetStarWorldPosition(int32 StarIndex) const
@@ -259,7 +263,7 @@ void AConstellationGlobe::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-  if (bIsControlled && !bIsSolved)
+  if (HasAuthority() && bIsControlled && !bIsSolved)
   {
     //A/D는 좌우, W/S는 상하 회전
     CurrentRotation.Yaw = FMath::UnwindDegrees(
@@ -284,26 +288,28 @@ void AConstellationGlobe::Tick(float DeltaTime)
 
 void AConstellationGlobe::BeginControl()
 {
-  //초기화
-  RotationInput = FVector2D::ZeroVector;
-  bIsControlled = true;
+    if (!HasAuthority())
+    {
+        return;
+    }
 
-  //화면용 외형 전환
-  OnObservationChanged(true);
+    RotationInput = FVector2D::ZeroVector;
+    bIsControlled = true;
 }
 
 void AConstellationGlobe::EndControl()
 {
-  //조작 종료 후에도 마지막 입력 유지
-  RotationInput = FVector2D::ZeroVector;
-  bIsControlled = false;
+    if (!HasAuthority())
+    {
+        return;
+    }
 
-  //관측을 종료시 유지시간 초기화
-  AlignmentHoldSeconds = 0.0f;
-
-  //평상시 외형 전환
-  OnObservationChanged(false);
+    RotationInput = FVector2D::ZeroVector;
+    bIsControlled = false;
+    AlignmentHoldSeconds = 0.f;
 }
+
+
 
 void AConstellationGlobe::SetRotationInput(const FVector2D& Value)
 {
@@ -427,3 +433,43 @@ bool AConstellationGlobe::IsScreenShapeAligned() const
   return true;
 }
 
+void AConstellationGlobe::GetLifetimeReplicatedProps(
+    TArray<FLifetimeProperty>& OutLifetimeProps
+) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    DOREPLIFETIME(AConstellationGlobe, StarLayout);
+    DOREPLIFETIME(AConstellationGlobe, SelectedPatternId);
+    DOREPLIFETIME(AConstellationGlobe, ActiveEdges);
+    DOREPLIFETIME(AConstellationGlobe, CurrentRotation);
+    DOREPLIFETIME(AConstellationGlobe, bIsSolved);
+}
+
+void AConstellationGlobe::OnRep_CurrentRotation()
+{
+    if (RotationPivot)
+    {
+        RotationPivot->SetRelativeRotation(CurrentRotation);
+    }
+}
+
+void AConstellationGlobe::OnRep_IsSolved()
+{
+    if (bIsSolved)
+    {
+        UE_LOG(
+            LogTemp,
+            Log,
+            TEXT("%s: constellation solved state received."),
+            *GetName()
+        );
+
+        OnConstellationSolved(SelectedPatternId);
+    }
+}
+
+void AConstellationGlobe::SetObservationActive(bool bActive)
+{
+    OnObservationChanged(bActive);
+}

@@ -1,9 +1,12 @@
 #include "MagicPatternBoard.h"
+#include "Net/UnrealNetwork.h"
 #include "Components/BoxComponent.h"
+
 
 AMagicPatternBoard::AMagicPatternBoard()
 {
 	PrimaryActorTick.bCanEverTick = false;
+    bReplicates = true;
 
   InteractionBox = CreateDefaultSubobject<UBoxComponent>(TEXT("InteractionBox"));
   SetRootComponent(InteractionBox);
@@ -17,8 +20,19 @@ AMagicPatternBoard::AMagicPatternBoard()
 
 void AMagicPatternBoard::Unlock()
 {
-  //수정구슬 성공후 호출시 상호작용 허용
-  bIsUnlocked = true;
+    if (!HasAuthority())
+    {
+        return;
+    }
+
+    bIsUnlocked = true;
+
+    UE_LOG(
+        LogTemp,
+        Log,
+        TEXT("%s: pattern board unlocked on server."),
+        *GetName()
+    );
 }
 
 bool AMagicPatternBoard::CanInteract() const
@@ -29,6 +43,11 @@ bool AMagicPatternBoard::CanInteract() const
 
 bool AMagicPatternBoard::SubmitPattern(const TArray<int32>& EnteredNodes)
 {
+  if (!HasAuthority())
+  {
+        return false;
+  }
+
   if (!CanInteract() || AnswerNodes.Num() < 2 || EnteredNodes.Num() != AnswerNodes.Num())
   {
     return false;
@@ -56,5 +75,13 @@ bool AMagicPatternBoard::SubmitPattern(const TArray<int32>& EnteredNodes)
   return true;
 }
 
+void AMagicPatternBoard::GetLifetimeReplicatedProps(
+    TArray<FLifetimeProperty>& OutLifetimeProps
+) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
+    DOREPLIFETIME(AMagicPatternBoard, bIsUnlocked);
+    DOREPLIFETIME(AMagicPatternBoard, bIsSolved);
+}
 
