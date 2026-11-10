@@ -72,14 +72,14 @@ AArukielCharacter::AArukielCharacter()
 void AArukielCharacter::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
-	FirstPersonCamera->SetRelativeLocation(CameraOffset);
+
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 }
 
 void AArukielCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-	FirstPersonCamera->SetRelativeLocation(CameraOffset);
+	
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 }
 
@@ -472,6 +472,8 @@ void AArukielCharacter::StartLightMagic(){
 		LightMagicSpotLight->SetVisibility(true);
 	}
 
+	OnLightMagicAnimationStarted();
+
 	UE_LOG(LogTemp, Warning, TEXT("Light Magic Started!"));
 }
 
@@ -488,6 +490,8 @@ void AArukielCharacter::StopLightMagic(){
 	}
 
 	PreviousLightHitActor.Reset();
+
+	OnLightMagicAnimationStopped();
 
 	UE_LOG(LogTemp, Warning, TEXT("Light Magic Stopped!"));
 }

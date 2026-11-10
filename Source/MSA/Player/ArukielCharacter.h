@@ -53,6 +53,14 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|UI")
 	void OnPauseMenuRequested();
 
+	// F키 빛 마법 시작 애니메이션
+	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Animation")
+	void OnLightMagicAnimationStarted();
+
+	// F키 빛 마법 종료 애니메이션
+	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Animation")
+	void OnLightMagicAnimationStopped();
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
