@@ -35,7 +35,9 @@ public:
 	AConstellationGlobe();
 
 	virtual void Tick(float DeltaTime) override;
-
+	virtual void GetLifetimeReplicatedProps(
+		TArray<FLifetimeProperty>& OutLifetimeProps
+	) const override;
 	//구슬 조작을 시작하고 입력 초기화
 	void BeginControl();
 
@@ -44,6 +46,9 @@ public:
 
 	//X: 좌우 회전, Y: 상하 회전 입력
 	void SetRotationInput(const FVector2D& Value);
+
+	// 조작하는 플레이어 화면의 관측 연출 처리
+	void SetObservationActive(bool bActive);
 
 protected:
 	virtual void BeginPlay() override;
@@ -65,7 +70,8 @@ protected:
 	TObjectPtr<UCameraComponent> ObservationCamera;
 
 	//X: 구슬 중심 기준 깊이, Y: 화면에서 오른쪽 위치, Z: 화면에서 위쪽 위치
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constellation|Pattern")
+	UPROPERTY(Replicated, EditAnywhere, BlueprintReadOnly,
+		Category = "Constellation|Pattern")
 	TArray<FVector> StarLayout;
 
 	//별 연결 순서
@@ -86,7 +92,8 @@ protected:
 	int32 PreviewPatternIndex = 0;
 
 	//이번 판에서 선택 문양
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Constellation|Pattern")
+	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly,
+		Category = "Constellation|Pattern")
 	FName SelectedPatternId = NAME_None;
 
   //처음 시작할 때 별 배치를 돌리기 회전
@@ -147,17 +154,18 @@ private:
 	//회전 입력
 	FVector2D RotationInput = FVector2D::ZeroVector;
 
-	//현재 상하, 좌우 각도
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentRotation)
 	FRotator CurrentRotation = FRotator::ZeroRotator;
 
-	//선택된 문양의 연결선
+	UPROPERTY(Replicated)
 	TArray<FIntPoint> ActiveEdges;
+
+	UPROPERTY(ReplicatedUsing = OnRep_IsSolved)
+	bool bIsSolved = false;
 
 	//기존 별 배치에 적용
 	void SelectPattern();
 
-	//성공하면 회전을 멈추고 정답 방향을 유지
-	bool bIsSolved = false;
 
 	//현재 정답 범위 안에 연속으로 머문 시간
 	float AlignmentHoldSeconds = 0.0f;
@@ -167,5 +175,11 @@ private:
 
 	//현재 관측 화면의 별 배치가 정답 문양과 맞는지 검사
 	bool IsScreenShapeAligned() const;
+
+	UFUNCTION()
+	void OnRep_CurrentRotation();
+
+	UFUNCTION()
+	void OnRep_IsSolved();
 
 };

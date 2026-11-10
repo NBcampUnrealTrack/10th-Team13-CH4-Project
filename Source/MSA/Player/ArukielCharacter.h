@@ -53,6 +53,11 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|UI")
 	void OnPauseMenuRequested();
 
+	void SubmitMagicPattern(
+		AMagicPatternBoard* Board,
+		const TArray<int32>& EnteredNodes
+	);
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
@@ -166,6 +171,18 @@ private:
 
 	void SendEmitterTurnInput(float Value);
 
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitMagicPattern(
+		AMagicPatternBoard* Board,
+		const TArray<int32>& EnteredNodes
+	);
+
+	UFUNCTION(Client, Reliable)
+	void ClientReceiveMagicPatternResult(
+		AMagicPatternBoard* Board,
+		bool bSuccess
+	);
+
 private:
 	TWeakObjectPtr<ALightMirror> ControlledMirror;
 
@@ -181,6 +198,25 @@ private:
 	//구슬 조작을 종료
 	void StopGlobeControl();
 
+	UFUNCTION(Server, Reliable)
+	void ServerBeginGlobeControl(AConstellationGlobe* Globe);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetGlobeRotationInput(FVector2D Value);
+
+	UFUNCTION(Server, Reliable)
+	void ServerEndGlobeControl();
+
+	UFUNCTION(Client, Reliable)
+	void ClientRejectGlobeControl(AConstellationGlobe* Globe);
+
+	// 입력이 바뀔 때만 서버에 전달
+	void SendGlobeRotationInput(const FVector2D& Value);
+
+	// 서버에서 실제 조작 중인 구슬
+	TWeakObjectPtr<AConstellationGlobe> ServerControlledGlobe;
+
+	FVector2D LastSentGlobeRotationInput = FVector2D::ZeroVector;
 	//같은 플레이어에게 점판이 중복으로 열리지 않도록 참조 보관
 	UPROPERTY(Transient)
 	TObjectPtr<UMagicPatternWidget> MagicPatternWidget;
