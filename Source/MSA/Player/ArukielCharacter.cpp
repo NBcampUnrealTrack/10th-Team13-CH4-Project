@@ -24,6 +24,7 @@
 #include "../Puzzle/ConstellationGlobe.h"
 #include "../Puzzle/MagicPatternBoard.h"
 #include "../Puzzle/MagicPatternWidget.h"
+#include "../Puzzle/ConstellationChessBoard.h"
 
 AArukielCharacter::AArukielCharacter()
 {
@@ -72,14 +73,14 @@ AArukielCharacter::AArukielCharacter()
 void AArukielCharacter::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
-	FirstPersonCamera->SetRelativeLocation(CameraOffset);
+
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 }
 
 void AArukielCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-	FirstPersonCamera->SetRelativeLocation(CameraOffset);
+	
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 }
 
@@ -102,6 +103,13 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 	EnhancedInput->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AArukielCharacter::Move);
 	EnhancedInput->BindAction(LookAction, ETriggerEvent::Triggered, this, &AArukielCharacter::Look);
+
+	//이동은 기존대로 유지, 체스판은 키를 처음 누를 때만 처리
+	EnhancedInput->BindAction(
+		MoveAction, 
+		ETriggerEvent::Started, 
+		this, &AArukielCharacter::MoveChessPiece
+	);
 
 	//이동입력이 끝나면 발사기에 남아 있는 회전 입력을 제거
 	EnhancedInput->BindAction(
@@ -214,6 +222,11 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 		return;
 	}
 
+	if (bIsControllingChessBoard)
+	{
+		return;
+	}
+
 	const FVector2D Input = Value.Get<FVector2D>();
 
 	//수정구슬을 조작하는 동안 좌우 회전 입력 전달
@@ -250,9 +263,42 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 	AddMovementInput(Right, Input.X);
 }
 
+void AArukielCharacter::MoveChessPiece(const FInputActionValue& Value)
+{
+	AConstellationChessBoard* Board = ControlledChessBoard.Get();
+	if (!IsLocallyControlled() || !bIsControllingChessBoard || !Board)
+	{
+		return;
+	}
+
+	const FVector2D Input = Value.Get<FVector2D>();
+
+	const bool bVertical = FMath::Abs(Input.Y) >= FMath::Abs(Input.X);
+	const float Axis = bVertical ? Input.Y : Input.X;
+	if (FMath::Abs(Axis) < 0.5f)
+	{
+		return;
+	}
+
+	const FIntPoint ViewDelta = bVertical
+		? FIntPoint(Axis > 0.0f ? -1 : 1, 0)
+		: FIntPoint(0, Axis > 0.0f ? 1 : -1);
+
+	//현재는 혼자 한 판에서 양쪽 역할을 확인하는 임시 코드 (테스트용)
+	const EPlayerWorld TestWorld =
+		bVertical ? EPlayerWorld::Reality : EPlayerWorld::Mirror;
+
+	Board->TryMove(TestWorld, ViewDelta);
+}
+
 void AArukielCharacter::Look(const FInputActionValue& Value)
 {
 	if (!IsLocallyControlled() || !Controller || bIsInspecting || bIsControllingGlobe)
+	{
+		return;
+	}
+
+	if (bIsControllingChessBoard)
 	{
 		return;
 	}
@@ -327,6 +373,21 @@ void AArukielCharacter::Interact() {
 		0,
 		2.0f
 	);
+
+	//탑뷰를 보는 중에 E를 다시 누르면 이전 시점으로 변경
+	if (bIsControllingChessBoard)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			AActor* PreviousTarget = PreviousChessViewTarget.Get();
+			PC->SetViewTargetWithBlend(PreviousTarget ? PreviousTarget : this, 0.25f);
+		}
+
+		PreviousChessViewTarget.Reset();
+		ControlledChessBoard.Reset();
+		bIsControllingChessBoard = false;
+		return;
+	}
 
 	// 8. 감지된 액터 확인
 	if (bHit && HitResult.GetActor()){
@@ -415,6 +476,27 @@ void AArukielCharacter::Interact() {
 			return;
 		}
 
+		//체스판을 감지하면 E를 누른 플레이어만 탑뷰로 전환
+		if (AConstellationChessBoard* ChessBoard = Cast<AConstellationChessBoard>(HitActor))
+		{
+			if (APlayerController* PC = Cast<APlayerController>(GetController()))
+			{
+				PreviousChessViewTarget = PC->GetViewTarget();
+
+				ControlledChessBoard = ChessBoard;
+
+				bIsControllingChessBoard = true;
+
+				GetCharacterMovement()->StopMovementImmediately();
+				ConsumeMovementInputVector();
+
+				//체스판에 붙인 TopViewCamera를 사용
+				PC->SetViewTargetWithBlend(ChessBoard, 0.25f);
+			}
+
+			return;
+		}
+
 		if (AMagicPatternBoard* Board = Cast<AMagicPatternBoard>(HitActor))
 		{
 			//해금된 판만 열기, 이미 화면에 떠 있으면 중복 생성 안함
@@ -474,6 +556,8 @@ void AArukielCharacter::StartLightMagic(){
 		LightMagicSpotLight->SetVisibility(true);
 	}
 
+	OnLightMagicAnimationStarted();
+
 	UE_LOG(LogTemp, Warning, TEXT("Light Magic Started!"));
 }
 
@@ -490,6 +574,8 @@ void AArukielCharacter::StopLightMagic(){
 	}
 
 	PreviousLightHitActor.Reset();
+
+	OnLightMagicAnimationStopped();
 
 	UE_LOG(LogTemp, Warning, TEXT("Light Magic Stopped!"));
 }
