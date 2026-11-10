@@ -20,7 +20,8 @@ class ALightMirror;
 class AConstellationGlobe;
 class AMagicPatternBoard;
 class UMagicPatternWidget;
-
+//체스판
+class AConstellationChessBoard;
 
 UCLASS()
 class MSA_API AArukielCharacter : public ACharacter
@@ -181,6 +182,16 @@ private:
 	void StopMirrorControl();
 
 	TWeakObjectPtr<AConstellationGlobe> ControlledGlobe;
+
+	//탑뷰를 종료할 때 돌아갈 시점과 현재 조작 상태 저장
+	TWeakObjectPtr<AActor> PreviousChessViewTarget;
+	bool bIsControllingChessBoard = false;
+
+	//E로 상호작용한 체스판에만 이동 입력 전달
+	TWeakObjectPtr<AConstellationChessBoard> ControlledChessBoard;
+
+	//이동키를 처음 눌렀을때 체스판에 한칸 이동 요청
+	void MoveChessPiece(const FInputActionValue& Value);
 
 	TWeakObjectPtr<AActor> PreviousGlobeViewTarget;
 
