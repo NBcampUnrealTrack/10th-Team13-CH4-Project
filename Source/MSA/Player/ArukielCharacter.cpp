@@ -204,6 +204,12 @@ void AArukielCharacter::Tick(float DeltaTime)
 		return;
 	}
 
+	if (bIsControllingChessBoard && !ControlledChessBoard.IsValid())
+	{
+		ServerEndChessBoardControl();
+		CloseChessBoardView();
+	}
+
 	if (bIsControllingGlobe && !ControlledGlobe.IsValid())
 	{
 		StopGlobeControl();
@@ -267,30 +273,91 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 
 void AArukielCharacter::MoveChessPiece(const FInputActionValue& Value)
 {
-	AConstellationChessBoard* Board = ControlledChessBoard.Get();
-	if (!IsLocallyControlled() || !bIsControllingChessBoard || !Board)
+	const AConstellationChessBoard* Board = ControlledChessBoard.Get();
+	const AMSAPlayerState* MSAState = GetPlayerState<AMSAPlayerState>();
+	if (!IsLocallyControlled() || !bIsControllingChessBoard || !Board || !MSAState)
 	{
 		return;
 	}
 
+	//선택한 역할에 해당하는 축만 서버에 한 칸 이동으로 전달
+	const EPlayerWorld PlayerWorld = MSAState->GetPlayerWorld();
 	const FVector2D Input = Value.Get<FVector2D>();
-
-	const bool bVertical = FMath::Abs(Input.Y) >= FMath::Abs(Input.X);
-	const float Axis = bVertical ? Input.Y : Input.X;
-	if (FMath::Abs(Axis) < 0.5f)
+	if (PlayerWorld == EPlayerWorld::Reality && FMath::Abs(Input.Y) >= 0.5f)
 	{
+		ServerMoveChessPiece(FIntPoint(Input.Y > 0.0f ? -1 : 1, 0));
+	}
+	else if (PlayerWorld == EPlayerWorld::Mirror && FMath::Abs(Input.X) >= 0.5f)
+	{
+		ServerMoveChessPiece(FIntPoint(0, Input.X > 0.0f ? 1 : -1));
+	}
+}
+
+void AArukielCharacter::CloseChessBoardView()
+{
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		AActor* PreviousTarget = PreviousChessViewTarget.Get();
+		PC->SetViewTargetWithBlend(PreviousTarget ? PreviousTarget : this, 0.25f);
+	}
+
+	PreviousChessViewTarget.Reset();
+	ControlledChessBoard.Reset();
+	bIsControllingChessBoard = false;
+}
+
+void AArukielCharacter::ServerBeginChessBoardControl_Implementation(AConstellationChessBoard* Board)
+{
+	ServerControlledChessBoard.Reset();
+
+	const AMSAPlayerState* MSAState = GetPlayerState<AMSAPlayerState>();
+	if (!IsValid(Board) || !MSAState || !FirstPersonCamera ||
+		Board->GetBoardWorld() == EPlayerWorld::Unassigned ||
+		Board->GetBoardWorld() != MSAState->GetPlayerWorld())
+	{
+		ClientRejectChessBoardControl(Board);
 		return;
 	}
 
-	const FIntPoint ViewDelta = bVertical
-		? FIntPoint(Axis > 0.0f ? -1 : 1, 0)
-		: FIntPoint(0, Axis > 0.0f ? 1 : -1);
+	//서버에서도 조작할 판이 시야와 상호작용 범위에 있는지 확인
+	const FVector Start = FirstPersonCamera->GetComponentLocation();
+	const FVector End = Start + GetBaseAimRotation().Vector() * 300.0f;
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
 
-	//현재는 혼자 한 판에서 양쪽 역할을 확인하는 임시 코드 (테스트용)
-	const EPlayerWorld TestWorld =
-		bVertical ? EPlayerWorld::Reality : EPlayerWorld::Mirror;
+	FHitResult Hit;
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params) ||
+		Hit.GetActor() != Board)
+	{
+		ClientRejectChessBoardControl(Board);
+		return;
+	}
 
-	Board->TryMove(TestWorld, ViewDelta);
+	ServerControlledChessBoard = Board;
+}
+
+void AArukielCharacter::ServerMoveChessPiece_Implementation(FIntPoint ViewDelta)
+{
+	AConstellationChessBoard* Board = ServerControlledChessBoard.Get();
+	const AMSAPlayerState* MSAState = GetPlayerState<AMSAPlayerState>();
+	if (Board && MSAState && Board->GetBoardWorld() == MSAState->GetPlayerWorld())
+	{
+		Board->TryMove(MSAState->GetPlayerWorld(), ViewDelta);
+	}
+}
+
+void AArukielCharacter::ServerEndChessBoardControl_Implementation()
+{
+	ServerControlledChessBoard.Reset();
+}
+
+void AArukielCharacter::ClientRejectChessBoardControl_Implementation(AConstellationChessBoard* Board)
+{
+	//이미 나갔거나 다른 판을 보는 중이면 현재 카메라를 유지
+	if (bIsControllingChessBoard && ControlledChessBoard.Get() == Board)
+	{
+		CloseChessBoardView();
+	}
 }
 
 void AArukielCharacter::Look(const FInputActionValue& Value)
@@ -317,6 +384,14 @@ void AArukielCharacter::Interact() {
 	}
 
 	if (!IsLocallyControlled() || !FirstPersonCamera) {
+		return;
+	}
+
+	//탑뷰 종료에는 체스판을 다시 조준할 필요X
+	if (bIsControllingChessBoard)
+	{
+		ServerEndChessBoardControl();
+		CloseChessBoardView();
 		return;
 	}
 
@@ -375,21 +450,6 @@ void AArukielCharacter::Interact() {
 		0,
 		2.0f
 	);
-
-	//탑뷰를 보는 중에 E를 다시 누르면 이전 시점으로 변경
-	if (bIsControllingChessBoard)
-	{
-		if (APlayerController* PC = Cast<APlayerController>(GetController()))
-		{
-			AActor* PreviousTarget = PreviousChessViewTarget.Get();
-			PC->SetViewTargetWithBlend(PreviousTarget ? PreviousTarget : this, 0.25f);
-		}
-
-		PreviousChessViewTarget.Reset();
-		ControlledChessBoard.Reset();
-		bIsControllingChessBoard = false;
-		return;
-	}
 
 	// 8. 감지된 액터 확인
 	if (bHit && HitResult.GetActor()){
@@ -481,6 +541,9 @@ void AArukielCharacter::Interact() {
 			//수정구슬 액터의 ObservationCamera를 관측 화면 사용
 			PC->SetViewTargetWithBlend(Globe, 0.25f);
 
+			// 수정 구슬 조작 시작 → UI 알림
+			OnGlobeControlStarted();
+
 			ServerBeginGlobeControl(Globe);
 			return;
 		}
@@ -488,21 +551,24 @@ void AArukielCharacter::Interact() {
 		//체스판을 감지하면 E를 누른 플레이어만 탑뷰로 전환
 		if (AConstellationChessBoard* ChessBoard = Cast<AConstellationChessBoard>(HitActor))
 		{
-			if (APlayerController* PC = Cast<APlayerController>(GetController()))
+			const AMSAPlayerState* MSAState = GetPlayerState<AMSAPlayerState>();
+			APlayerController* PC = Cast<APlayerController>(GetController());
+			const EPlayerWorld BoardWorld = ChessBoard->GetBoardWorld();
+			if (!PC || !MSAState || BoardWorld == EPlayerWorld::Unassigned ||
+				BoardWorld != MSAState->GetPlayerWorld())
 			{
-				PreviousChessViewTarget = PC->GetViewTarget();
-
-				ControlledChessBoard = ChessBoard;
-
-				bIsControllingChessBoard = true;
-
-				GetCharacterMovement()->StopMovementImmediately();
-				ConsumeMovementInputVector();
-
-				//체스판에 붙인 TopViewCamera를 사용
-				PC->SetViewTargetWithBlend(ChessBoard, 0.25f);
+				return;
 			}
 
+			//카메라 전환은 이 판을 조작하는 플레이어에게만 적용
+			PreviousChessViewTarget = PC->GetViewTarget();
+			ControlledChessBoard = ChessBoard;
+			bIsControllingChessBoard = true;
+			GetCharacterMovement()->StopMovementImmediately();
+			ConsumeMovementInputVector();
+			StopLightMagic();
+			PC->SetViewTargetWithBlend(ChessBoard, 0.25f);
+			ServerBeginChessBoardControl(ChessBoard);
 			return;
 		}
 
@@ -555,7 +621,7 @@ void AArukielCharacter::Interact() {
 
 void AArukielCharacter::StartLightMagic(){
 
-	if (bIsInspecting || bIsControllingGlobe){
+	if (bIsInspecting || bIsControllingGlobe || bIsControllingChessBoard){
 		return;
 	}
 
@@ -773,6 +839,12 @@ void AArukielCharacter::StopGlobeControl()
 	PreviousGlobeViewTarget.Reset();
 	LastSentGlobeRotationInput = FVector2D::ZeroVector;
 	bIsControllingGlobe = false;
+
+	// 수정 구슬 조작 종료 → UI 알림
+	if (IsLocallyControlled())
+	{
+		OnGlobeControlEnded();
+	}
 }
 
 
@@ -1088,6 +1160,15 @@ void AArukielCharacter::SubmitMagicPattern(
 	}
 
 	ServerSubmitMagicPattern(Board, EnteredNodes);
+}
+
+void AArukielCharacter::RequestStopInspect(){
+
+	if (!IsLocallyControlled()){
+		return;
+	}
+
+	StopInspect();
 }
 
 void AArukielCharacter::ServerSubmitMagicPattern_Implementation(

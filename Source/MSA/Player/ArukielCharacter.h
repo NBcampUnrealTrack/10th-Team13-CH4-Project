@@ -71,6 +71,10 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Animation")
 	void OnLightMagicAnimationStopped();
 
+	// UI에서 조사 종료를 요청할 때 사용
+	UFUNCTION(BlueprintCallable, Category = "Player|Inspect")
+	void RequestStopInspect();
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
@@ -120,6 +124,14 @@ protected:
 	// ESC 일시정지 메뉴 입력
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
 	TObjectPtr<UInputAction> PauseMenuAction;
+
+	// 수정 구슬 조작 시작 시 UI에 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Globe")
+	void OnGlobeControlStarted();
+
+	// 수정 구슬 조작 종료 시 UI에 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Globe")
+	void OnGlobeControlEnded();
 
 
 private:
@@ -219,6 +231,21 @@ private:
 
 	//이동키를 처음 눌렀을때 체스판에 한칸 이동 요청
 	void MoveChessPiece(const FInputActionValue& Value);
+	void CloseChessBoardView();
+
+	TWeakObjectPtr<AConstellationChessBoard> ServerControlledChessBoard;
+
+	UFUNCTION(Server, Reliable)
+	void ServerBeginChessBoardControl(AConstellationChessBoard* Board);
+
+	UFUNCTION(Server, Reliable)
+	void ServerMoveChessPiece(FIntPoint ViewDelta);
+
+	UFUNCTION(Server, Reliable)
+	void ServerEndChessBoardControl();
+
+	UFUNCTION(Client, Reliable)
+	void ClientRejectChessBoardControl(AConstellationChessBoard* Board);
 
 	TWeakObjectPtr<AActor> PreviousGlobeViewTarget;
 

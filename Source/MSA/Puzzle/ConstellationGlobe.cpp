@@ -7,6 +7,8 @@
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
 #include "MagicPatternBoard.h"
+#include "ConstellationChessBoard.h"
+#include "EngineUtils.h"
 
 AConstellationGlobe::AConstellationGlobe()
 {
@@ -202,7 +204,7 @@ void AConstellationGlobe::DrawConstellationDebug() const
   {
     for (const FIntPoint& Edge : ActiveEdges)
     {
-      // 선택된 문양의 별 번호 쌍을 선으로 연결합니다.
+      //선택된 문양의 별 번호 쌍을 선으로 연결
       DrawDebugLine(
         World,
         GetStarWorldPosition(Edge.X),
@@ -349,6 +351,16 @@ void AConstellationGlobe::UpdateAlignment(float DeltaTime)
     LinkedPatternBoard->Unlock();
   }
 
+  //서버에서 완성한 별자리로 두 체스판의 공용 경로를 시작
+  for (TActorIterator<AConstellationChessBoard> It(GetWorld()); It; ++It)
+  {
+    if (It->GetBoardWorld() == EPlayerWorld::Reality)
+    {
+      It->ActivatePattern(SelectedPatternId);
+      break;
+    }
+  }
+
   OnConstellationSolved(SelectedPatternId);
 }
 
@@ -370,7 +382,7 @@ bool AConstellationGlobe::IsScreenShapeAligned() const
 
   for (int32 Index = 0; Index < StarLayout.Num(); ++Index)
   {
-    // 현재 회전이 적용된 별을 관측 카메라 좌표계로 변환합니다.
+    //현재 회전이 적용된 별을 관측 카메라 좌표계로 변환
     const FVector StarInCamera = CameraRotation.UnrotateVector(
       GetStarWorldPosition(Index) - CameraLocation
     );
@@ -380,8 +392,6 @@ bool AConstellationGlobe::IsScreenShapeAligned() const
       return false;
     }
 
-    // 깊이로 나눠 원근 투영합니다.
-    // 두 그림의 크기를 아래에서 맞추므로 픽셀로 바꿀 필요는 없습니다.
     const FVector2D Projected(
       StarInCamera.Y / StarInCamera.X,
       StarInCamera.Z / StarInCamera.X
