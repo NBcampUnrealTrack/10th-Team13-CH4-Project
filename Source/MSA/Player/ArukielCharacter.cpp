@@ -472,6 +472,9 @@ void AArukielCharacter::Interact() {
 			//수정구슬 액터의 ObservationCamera를 관측 화면 사용
 			PC->SetViewTargetWithBlend(Globe, 0.25f);
 
+			// 수정 구슬 조작 시작 → UI 알림
+			OnGlobeControlStarted();
+
 			ServerBeginGlobeControl(Globe);
 			return;
 		}
@@ -764,6 +767,12 @@ void AArukielCharacter::StopGlobeControl()
 	PreviousGlobeViewTarget.Reset();
 	LastSentGlobeRotationInput = FVector2D::ZeroVector;
 	bIsControllingGlobe = false;
+
+	// 수정 구슬 조작 종료 → UI 알림
+	if (IsLocallyControlled())
+	{
+		OnGlobeControlEnded();
+	}
 }
 
 
@@ -1079,6 +1088,15 @@ void AArukielCharacter::SubmitMagicPattern(
 	}
 
 	ServerSubmitMagicPattern(Board, EnteredNodes);
+}
+
+void AArukielCharacter::RequestStopInspect(){
+
+	if (!IsLocallyControlled()){
+		return;
+	}
+
+	StopInspect();
 }
 
 void AArukielCharacter::ServerSubmitMagicPattern_Implementation(
