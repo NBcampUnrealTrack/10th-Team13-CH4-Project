@@ -67,6 +67,10 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Animation")
 	void OnLightMagicAnimationStopped();
 
+	// UI에서 조사 종료를 요청할 때 사용
+	UFUNCTION(BlueprintCallable, Category = "Player|Inspect")
+	void RequestStopInspect();
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
@@ -116,6 +120,14 @@ protected:
 	// ESC 일시정지 메뉴 입력
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input")
 	TObjectPtr<UInputAction> PauseMenuAction;
+
+	// 수정 구슬 조작 시작 시 UI에 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Globe")
+	void OnGlobeControlStarted();
+
+	// 수정 구슬 조작 종료 시 UI에 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Globe")
+	void OnGlobeControlEnded();
 
 private:
 	void Move(const FInputActionValue& Value);
