@@ -189,7 +189,7 @@ void UMSAFriendsGameInstance::HandleCreateSessionComplete(
 
     UGameplayStatics::OpenLevel(
         this,
-        FName(TEXT("/Game/TestMap/Maps/L_ArukielTestMap")),
+        FName(TEXT("/Game/TestLevelFinal/TestLevelFinal")),
         true,
         TEXT("listen")
     );
@@ -515,7 +515,7 @@ void UMSAFriendsGameInstance::ReturnToTestMap()
 
     UGameplayStatics::OpenLevel(
         this,
-        FName(TEXT("/Game/TestMap/Maps/L_ArukielTestMap")),
+        FName(TEXT("/Game/TestLevelFinal/TestLevelFinal")),
         true,
         TEXT("")
     );

@@ -16,6 +16,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/BoxComponent.h"
 
 #include "../MSAPlayerState.h"
 
@@ -25,6 +26,7 @@
 #include "../Puzzle/MagicPatternBoard.h"
 #include "../Puzzle/MagicPatternWidget.h"
 #include "../Puzzle/ConstellationChessBoard.h"
+#include "../Puzzle/ArrowBookshelfPuzzle.h"
 
 AArukielCharacter::AArukielCharacter()
 {
@@ -393,6 +395,13 @@ void AArukielCharacter::Interact() {
 	if (bHit && HitResult.GetActor()){
 
 		AActor* HitActor = HitResult.GetActor();
+
+		if (AArrowBookshelfPuzzle* Puzzle =
+			Cast<AArrowBookshelfPuzzle>(HitActor))
+		{
+			ServerInteractWithBookshelf(Puzzle);
+			return;
+		}
 
 		//E가 어느 부품에 맞았는지 확인 (테스트용)
 		UE_LOG(LogTemp, Warning, TEXT("Hit Actor: %s / Component: %s"),
@@ -1137,4 +1146,113 @@ void AArukielCharacter::ClientReceiveMagicPatternResult_Implementation(
 			bSuccess
 		);
 	}
+}
+
+void AArukielCharacter::ServerInteractWithBookshelf_Implementation(
+	AArrowBookshelfPuzzle* Puzzle
+)
+{
+	if (!IsValid(Puzzle) || Puzzle->IsSolved() ||
+		!FirstPersonCamera || !GetWorld())
+	{
+		return;
+	}
+
+	const AMSAPlayerState* MSAState =
+		GetPlayerState<AMSAPlayerState>();
+
+	if (!MSAState)
+	{
+		return;
+	}
+
+	const FVector Start =
+		FirstPersonCamera->GetComponentLocation();
+
+	const FVector End =
+		Start + GetBaseAimRotation().Vector() * 300.f;
+
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+
+	FHitResult Hit;
+
+	if (!GetWorld()->LineTraceSingleByChannel(
+		Hit,
+		Start,
+		End,
+		ECC_Visibility,
+		Params
+	) || Hit.GetActor() != Puzzle)
+	{
+		return;
+	}
+	if (Puzzle->IsInputComponent(Hit.GetComponent()))
+	{
+		if (MSAState->GetPlayerWorld() == EPlayerWorld::Mirror)
+		{
+			ClientOpenBookshelfInput(Puzzle);
+		}
+
+		return;
+	}
+	FString Message;
+
+	const bool bHandled = Puzzle->ProcessInteraction(
+		Hit.GetComponent(),
+		MSAState->GetPlayerWorld(),
+		Message
+	);
+
+	if (bHandled)
+	{
+		ClientReceiveBookshelfMessage(Message);
+	}
+	else
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Bookshelf interaction rejected: invalid component or world.")
+		);
+	}
+}
+
+void AArukielCharacter::ClientReceiveBookshelfMessage_Implementation(
+	const FString& Message
+)
+{
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
+
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("Bookshelf message [%s]: %s"),
+		*GetName(),
+		*Message
+	);
+
+	OnBookshelfMessage(Message);
+}
+
+void AArukielCharacter::ClientOpenBookshelfInput_Implementation(
+	AArrowBookshelfPuzzle* Puzzle
+)
+{
+	if (!IsLocallyControlled() || !IsValid(Puzzle) ||
+		Puzzle->IsSolved())
+	{
+		return;
+	}
+
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("Bookshelf input UI requested.")
+	);
+
+	OnBookshelfOpened(Puzzle, EPlayerWorld::Mirror);
 }
