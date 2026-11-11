@@ -9,6 +9,20 @@ class USceneComponent;
 class UStaticMeshComponent;
 class UCameraComponent;
 class UBoxComponent;
+class UTextRenderComponent;
+
+USTRUCT()
+struct FConstellationChessState
+{
+	GENERATED_BODY()
+
+	//수정구슬에서 확정한 문양과 실제 이동 기록을 함께 복제
+	UPROPERTY()
+	FName PatternId = NAME_None;
+
+	UPROPERTY()
+	TArray<FIntPoint> WalkedCells;
+};
 
 UCLASS()
 class MSA_API AConstellationChessBoard : public AActor
@@ -21,6 +35,9 @@ public:
 
 	//자식 블루프린트의 액터 태그로 판이 속한 세계를 구분
 	EPlayerWorld GetBoardWorld() const;
+
+	//수정구슬을 맞춘 뒤 서버에서 해당 문양의 경로를 시작
+	void ActivatePattern(FName PatternId);
 
 	UFUNCTION(BlueprintPure, Category = "Chess Board")
 	bool IsSolved() const;
@@ -39,18 +56,8 @@ public:
 
 
 private:
-	//활 경로 (테스트)
-	TArray<FIntPoint> PathCells = {
-				{3, 1}, {3, 2}, {2, 2}, {2, 3}, {1, 3}, {1, 4},
-				{0, 4}, {0, 5}, {1, 5}, {1, 6}, {2, 6}, {2, 7},
-				{3, 7}, {4, 7}, {5, 7}, {5, 6}, {6, 6}, {6, 5},
-				{7, 5}, {7, 4}, {6, 4}, {6, 3}, {5, 3}, {5, 2},
-				{5, 1}, {4, 1}, {4, 2}, {4, 3}, {4, 4}, {4, 5}
-	};
-
-	//현실 판에서 확정한 경로, 마지막 칸이 현재 말의 위치
-	UPROPERTY(ReplicatedUsing = OnRep_WalkedCells)
-	TArray<FIntPoint> WalkedCells;
+	UPROPERTY(ReplicatedUsing = OnRep_PuzzleState)
+	FConstellationChessState PuzzleState;
 
 	//같은 레벨에 배치된 반대 세계의 판
 	TWeakObjectPtr<AConstellationChessBoard> OtherBoard;
@@ -58,7 +65,7 @@ private:
 	const AConstellationChessBoard* GetStateBoard() const;
 
 	UFUNCTION()
-	void OnRep_WalkedCells();
+	void OnRep_PuzzleState();
 
 	//체스판 전체의 위치와 회전 기준값
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess Board",
@@ -80,6 +87,10 @@ private:
 		meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCameraComponent> TopViewCamera;
 
+	//탑뷰에 해금 상태와 경로 판정 결과를 표시
+	UPROPERTY(VisibleAnywhere, Category = "Chess Board|Camera")
+	TObjectPtr<UTextRenderComponent> ResultText;
+
 	//Tile0-0부터 Tile7-7까지 행 순서대로 저장
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Tiles;
@@ -93,6 +104,10 @@ private:
 	//테스트
 	UPROPERTY(EditInstanceOnly, Category = "Chess Board|Debug")
 	bool bPreviewFirstTwoMoves = false;
+
+	//PIE에서 활성화된 별자리의 전체 정답 경로를 표시
+	UPROPERTY(EditAnywhere, Category = "Chess Board|Debug")
+	bool bShowDebugAnswerPath = true;
 
 	//행과 열을 실제 맵 좌표로 변환
 	FVector GetCellWorldLocation(const FIntPoint& Cell) const;

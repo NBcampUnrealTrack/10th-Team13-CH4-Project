@@ -7,6 +7,66 @@
 #include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
+#include "Components/TextRenderComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+
+namespace
+{
+const TArray<FIntPoint>* FindAnswerPath(FName PatternId)
+{
+	//문양 8x8 판 그림
+	static const TMap<FName, TArray<FIntPoint>> AnswerPaths = {
+		{FName(TEXT("Swan")), {
+			{1, 0}, {1, 1}, {2, 1}, {2, 2}, {3, 2}, {3, 3},
+			{4, 3}, {4, 2}, {5, 2}, {5, 1}, {5, 0}, {6, 0},
+			{6, 1}, {7, 1}, {7, 2}, {7, 3}, {7, 4}, {7, 5},
+			{6, 5}, {6, 6}, {5, 6}, {4, 6}, {4, 5}, {3, 5},
+			{2, 5}, {2, 6}, {1, 6}, {1, 7}, {2, 7}
+		}},
+		{FName(TEXT("Whale")), {
+			{3, 0}, {2, 0}, {2, 1}, {1, 1}, {1, 2}, {1, 3},
+			{2, 3}, {2, 4}, {3, 4}, {3, 5}, {2, 5}, {1, 5},
+			{1, 4}, {0, 4}, {0, 5}, {0, 6}, {1, 6}, {1, 7},
+			{2, 7}, {3, 7}, {3, 6}, {4, 6}, {5, 6}, {5, 5},
+			{6, 5}, {6, 4}, {6, 3}, {6, 2}, {6, 1}, {5, 1},
+			{5, 0}, {4, 0}
+		}},
+		{FName(TEXT("Fox")), {
+			// 여우 얼굴 아래쪽에서 시작해 코끝에서 경로를 마칩니다.
+			{6, 3}, {6, 2}, {5, 2}, {5, 1}, {4, 1}, {4, 0},
+			{3, 0}, {2, 0}, {1, 0}, {0, 0}, {0, 1}, {1, 1},
+			{1, 2}, {2, 2}, {2, 3}, {2, 4}, {2, 5}, {1, 5},
+			{1, 6}, {0, 6}, {0, 7}, {1, 7}, {2, 7}, {3, 7},
+			{4, 7}, {4, 6}, {5, 6}, {5, 5}, {6, 5}, {6, 4},
+			{7, 4}, {7, 3}
+		}},
+		{FName(TEXT("Crown")), {
+			{6, 3}, {6, 2}, {6, 1}, {5, 1}, {4, 1}, {4, 0},
+			{3, 0}, {2, 0}, {2, 1}, {3, 1}, {3, 2}, {4, 2},
+			{4, 3}, {3, 3}, {2, 3}, {1, 3}, {0, 3}, {0, 4},
+			{1, 4}, {2, 4}, {3, 4}, {4, 4}, {4, 5}, {3, 5},
+			{3, 6}, {2, 6}, {2, 7}, {3, 7}, {4, 7}, {4, 6},
+			{5, 6}, {6, 6}, {6, 5}, {6, 4}
+		}},
+		{FName(TEXT("Bow")), {
+			{3, 1}, {3, 2}, {2, 2}, {2, 3}, {1, 3}, {1, 4},
+			{0, 4}, {0, 5}, {1, 5}, {1, 6}, {2, 6}, {2, 7},
+			{3, 7}, {4, 7}, {5, 7}, {5, 6}, {6, 6}, {6, 5},
+			{7, 5}, {7, 4}, {6, 4}, {6, 3}, {5, 3}, {5, 2},
+			{5, 1}, {4, 1}, {4, 2}, {4, 3}, {4, 4}, {4, 5}
+		}},
+		{FName(TEXT("Sailboat")), {
+			{4, 3}, {3, 3}, {2, 3}, {1, 3}, {1, 4}, {2, 4},
+			{2, 5}, {3, 5}, {3, 6}, {4, 6}, {5, 6}, {5, 7},
+			{6, 7}, {6, 6}, {7, 6}, {7, 5}, {7, 4}, {7, 3},
+			{7, 2}, {7, 1}, {6, 1}, {6, 0}, {5, 0}, {5, 1},
+			{5, 2}, {5, 3}, {5, 4}, {5, 5}
+		}}
+	};
+	return AnswerPaths.Find(PatternId);
+}
+}
 
 
 AConstellationChessBoard::AConstellationChessBoard()
@@ -39,6 +99,16 @@ AConstellationChessBoard::AConstellationChessBoard()
 	TopViewCamera->SetFieldOfView(45.0f);
 	TopViewCamera->bUsePawnControlRotation = false;
 
+	//카메라 앞에 배치해 두 판의 탑뷰에서 같은 위치에 보임
+	ResultText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("ResultText"));
+	ResultText->SetupAttachment(TopViewCamera);
+	ResultText->SetRelativeLocation(FVector(220.0, 0.0, 30.0));
+	ResultText->SetRelativeRotation(FRotator(0.0, 180.0, 0.0));
+	ResultText->SetHorizontalAlignment(EHTA_Center);
+	ResultText->SetWorldSize(9.0f);
+	ResultText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ResultText->SetVisibility(false);
+
 	InteractionBox = CreateDefaultSubobject<UBoxComponent>(TEXT("InteractionBox"));
 	InteractionBox->SetupAttachment(SceneRoot);
 	InteractionBox->InitBoxExtent(FVector(90.0f, 90.0f, 15.0f));
@@ -51,7 +121,7 @@ void AConstellationChessBoard::GetLifetimeReplicatedProps(
 	TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(AConstellationChessBoard, WalkedCells);
+	DOREPLIFETIME(AConstellationChessBoard, PuzzleState);
 }
 
 EPlayerWorld AConstellationChessBoard::GetBoardWorld() const
@@ -74,10 +144,34 @@ const AConstellationChessBoard* AConstellationChessBoard::GetStateBoard() const
 	return GetBoardWorld() == EPlayerWorld::Mirror ? OtherBoard.Get() : this;
 }
 
+void AConstellationChessBoard::ActivatePattern(FName PatternId)
+{
+	if (!HasAuthority() || GetBoardWorld() == EPlayerWorld::Mirror ||
+		PuzzleState.PatternId == PatternId)
+	{
+		return;
+	}
+
+	const TArray<FIntPoint>* AnswerPath = FindAnswerPath(PatternId);
+	if (!AnswerPath)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Chess] Unknown constellation: %s"), *PatternId.ToString());
+		return;
+	}
+
+	PuzzleState.PatternId = PatternId;
+	PuzzleState.WalkedCells = { (*AnswerPath)[0] };
+	OnRep_PuzzleState();
+	ForceNetUpdate();
+}
+
 bool AConstellationChessBoard::IsSolved() const
 {
 	const AConstellationChessBoard* StateBoard = GetStateBoard();
-	return StateBoard && StateBoard->WalkedCells == StateBoard->PathCells;
+	const TArray<FIntPoint>* AnswerPath = StateBoard
+		? FindAnswerPath(StateBoard->PuzzleState.PatternId)
+		: nullptr;
+	return AnswerPath && StateBoard->PuzzleState.WalkedCells == *AnswerPath;
 }
 
 bool AConstellationChessBoard::TryMove(EPlayerWorld PlayerWorld, const FIntPoint& ViewDelta)
@@ -94,7 +188,9 @@ bool AConstellationChessBoard::TryMove(EPlayerWorld PlayerWorld, const FIntPoint
 		return RealityBoard && RealityBoard->TryMove(PlayerWorld, ViewDelta);
 	}
 
-	if (WalkedCells.IsEmpty() || IsSolved())
+	const TArray<FIntPoint>* AnswerPath = FindAnswerPath(PuzzleState.PatternId);
+	TArray<FIntPoint>& WalkedCells = PuzzleState.WalkedCells;
+	if (!AnswerPath || WalkedCells.IsEmpty() || WalkedCells == *AnswerPath)
 	{
 		return false;
 	}
@@ -137,14 +233,14 @@ bool AConstellationChessBoard::TryMove(EPlayerWorld PlayerWorld, const FIntPoint
 		WalkedCells.Add(NextCell);
 	}
 
-	if (NextCell == PathCells.Last())
+	if (NextCell == AnswerPath->Last())
 	{
 		UE_LOG(LogTemp, Log, TEXT("[Chess] %s"),
 			IsSolved() ? TEXT("Puzzle solved!") : TEXT("Goal reached, but the path is different"));
 	}
 
 	//서버 화면도 클라이언트의 복제 알림과 같은 표시 갱신을 사용
-	OnRep_WalkedCells();
+	OnRep_PuzzleState();
 	ForceNetUpdate();
 	return true;
 }
@@ -152,9 +248,9 @@ bool AConstellationChessBoard::TryMove(EPlayerWorld PlayerWorld, const FIntPoint
 FIntPoint AConstellationChessBoard::GetCurrentCell() const
 {
 	const AConstellationChessBoard* StateBoard = GetStateBoard();
-	return StateBoard && !StateBoard->WalkedCells.IsEmpty()
-		? StateBoard->WalkedCells.Last()
-		: PathCells[0];
+	return StateBoard && !StateBoard->PuzzleState.WalkedCells.IsEmpty()
+		? StateBoard->PuzzleState.WalkedCells.Last()
+		: FIntPoint(0, 0);
 }
 
 void AConstellationChessBoard::BeginPlay()
@@ -183,22 +279,23 @@ void AConstellationChessBoard::BeginPlay()
 		}
 	}
 
-	if (HasAuthority() && BoardWorld != EPlayerWorld::Mirror)
+	const bool bStandalonePreview = bPreviewFirstTwoMoves && GetNetMode() == NM_Standalone &&
+		BoardWorld != EPlayerWorld::Mirror;
+	if (BoardWorld == EPlayerWorld::Unassigned || bStandalonePreview)
 	{
-		WalkedCells.Add(PathCells[0]);
-		OnRep_WalkedCells();
+		ActivatePattern(FName(TEXT("Bow")));
 	}
 
 	RefreshPieceVisual();
 
-	if (bPreviewFirstTwoMoves && GetNetMode() == NM_Standalone && BoardWorld != EPlayerWorld::Mirror)
+	if (bStandalonePreview)
 	{
 		TryMove(EPlayerWorld::Mirror, FIntPoint(0, -1));
 		TryMove(EPlayerWorld::Reality, FIntPoint(-1, 0));
 	}
 }
 
-void AConstellationChessBoard::OnRep_WalkedCells()
+void AConstellationChessBoard::OnRep_PuzzleState()
 {
 	RefreshPieceVisual();
 
@@ -218,8 +315,41 @@ void AConstellationChessBoard::Tick(float DeltaTime)
 		return;
 	}
 
-	const TArray<FIntPoint>& Trail = StateBoard->WalkedCells;
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	ResultText->SetVisibility(PC && PC->IsLocalController() && PC->GetViewTarget() == this);
+
+	const TArray<FIntPoint>* AnswerPath = FindAnswerPath(StateBoard->PuzzleState.PatternId);
+	if (!AnswerPath)
+	{
+		return;
+	}
+
+	const TArray<FIntPoint>& Trail = StateBoard->PuzzleState.WalkedCells;
 	const FVector LineOffset = GetActorUpVector() * 2.0f;
+
+	//도착 칸만 표시하고 문양의 전체 경로는 직접 그리게 표시
+	DrawDebugSphere(GetWorld(), GetCellWorldLocation(AnswerPath->Last()) + LineOffset,
+		4.0f, 12, FColor::Cyan, false, 0.0f, 0, 1.5f);
+#if WITH_EDITOR
+	//테스트에서는 정답 경로를 얇은 청록색으로 그려 실제 이동 경로와 구분 (테스트)
+	if (bShowDebugAnswerPath && GetWorld()->WorldType == EWorldType::PIE)
+	{
+		for (int32 Step = 1; Step < AnswerPath->Num(); ++Step)
+		{
+			DrawDebugLine(
+				GetWorld(),
+				GetCellWorldLocation((*AnswerPath)[Step - 1]) + LineOffset,
+				GetCellWorldLocation((*AnswerPath)[Step]) + LineOffset,
+				FColor::Cyan,
+				false,
+				0.0f,
+				0,
+				1.0f
+			);
+		}
+	}
+#endif
+
 	for (int32 Step = 1; Step < Trail.Num(); ++Step)
 	{
 		DrawDebugLine(
@@ -237,7 +367,6 @@ void AConstellationChessBoard::Tick(float DeltaTime)
 
 FVector AConstellationChessBoard::GetCellWorldLocation(const FIntPoint& Cell) const
 {
-	//거울 판에 그릴 때만 같은 경로의 상하와 좌우를 반전
 	const FIntPoint DisplayCell = GetBoardWorld() == EPlayerWorld::Mirror
 		? FIntPoint(7 - Cell.X, 7 - Cell.Y)
 		: Cell;
@@ -250,10 +379,34 @@ FVector AConstellationChessBoard::GetCellWorldLocation(const FIntPoint& Cell) co
 
 void AConstellationChessBoard::RefreshPieceVisual()
 {
-	if (Tiles.Num() == 64)
+	const AConstellationChessBoard* StateBoard = GetStateBoard();
+	const TArray<FIntPoint>* AnswerPath = StateBoard
+		? FindAnswerPath(StateBoard->PuzzleState.PatternId)
+		: nullptr;
+	const bool bReady = Tiles.Num() == 64 && AnswerPath &&
+		!StateBoard->PuzzleState.WalkedCells.IsEmpty();
+
+	PieceMesh->SetVisibility(bReady);
+	if (!bReady)
 	{
-		PieceMesh->SetWorldLocation(GetCellWorldLocation(GetCurrentCell()));
+		ResultText->SetText(NSLOCTEXT("ChessBoard", "Waiting", "Solve the constellation first"));
+		ResultText->SetTextRenderColor(FColor::White);
+		return;
 	}
+
+	const FIntPoint CurrentCell = GetCurrentCell();
+	PieceMesh->SetWorldLocation(GetCellWorldLocation(CurrentCell));
+	if (CurrentCell != AnswerPath->Last())
+	{
+		ResultText->SetText(FText::GetEmpty());
+		return;
+	}
+
+	const bool bSolved = IsSolved();
+	ResultText->SetText(bSolved
+		? NSLOCTEXT("ChessBoard", "Solved", "Puzzle solved!")
+		: NSLOCTEXT("ChessBoard", "WrongPath", "Wrong path"));
+	ResultText->SetTextRenderColor(bSolved ? FColor::Green : FColor::Red);
 }
 
 bool AConstellationChessBoard::CacheTiles()
@@ -286,6 +439,33 @@ bool AConstellationChessBoard::CacheTiles()
 			}
 
 			Tiles.Add(*Found);
+		}
+	}
+
+	//에디터의 타일 번호가 어느 방향으로 매겨져 있어도 화면 기준으로 재정렬
+	const FVector Origin = Tiles[0]->GetComponentLocation();
+	const FVector NamedRow = (Tiles[56]->GetComponentLocation() - Origin).GetSafeNormal();
+	const FVector NamedColumn = (Tiles[7]->GetComponentLocation() - Origin).GetSafeNormal();
+	const FVector ScreenDown = -TopViewCamera->GetUpVector();
+	const FVector ScreenRight = TopViewCamera->GetRightVector();
+
+	const bool bSwapAxes = FMath::Abs(FVector::DotProduct(NamedColumn, ScreenDown)) >
+		FMath::Abs(FVector::DotProduct(NamedRow, ScreenDown));
+	const FVector RowDirection = bSwapAxes ? NamedColumn : NamedRow;
+	const FVector ColumnDirection = bSwapAxes ? NamedRow : NamedColumn;
+	const bool bReverseRows = FVector::DotProduct(RowDirection, ScreenDown) < 0.0;
+	const bool bReverseColumns = FVector::DotProduct(ColumnDirection, ScreenRight) < 0.0;
+
+	const TArray<TObjectPtr<UStaticMeshComponent>> NamedTiles = Tiles;
+	for (int32 Row = 0; Row < 8; ++Row)
+	{
+		for (int32 Column = 0; Column < 8; ++Column)
+		{
+			const int32 ScreenRow = bReverseRows ? 7 - Row : Row;
+			const int32 ScreenColumn = bReverseColumns ? 7 - Column : Column;
+			const int32 NamedRowIndex = bSwapAxes ? ScreenColumn : ScreenRow;
+			const int32 NamedColumnIndex = bSwapAxes ? ScreenRow : ScreenColumn;
+			Tiles[Row * 8 + Column] = NamedTiles[NamedRowIndex * 8 + NamedColumnIndex];
 		}
 	}
 
