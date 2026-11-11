@@ -5,11 +5,17 @@
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "DrawDebugHelpers.h"
+#include "EngineUtils.h"
+#include "Net/UnrealNetwork.h"
 
 
 AConstellationChessBoard::AConstellationChessBoard()
 {
  	PrimaryActorTick.bCanEverTick = true;
+
+	//두 세계가 떨어져 있어도 양쪽 플레이어에게 같은 경로를 전달
+	bReplicates = true;
+	bAlwaysRelevant = true;
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	SetRootComponent(SceneRoot);
@@ -41,92 +47,164 @@ AConstellationChessBoard::AConstellationChessBoard()
 	InteractionBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 }
 
+void AConstellationChessBoard::GetLifetimeReplicatedProps(
+	TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AConstellationChessBoard, WalkedCells);
+}
+
+EPlayerWorld AConstellationChessBoard::GetBoardWorld() const
+{
+	if (ActorHasTag(FName(TEXT("ChessBoard.Reality"))))
+	{
+		return EPlayerWorld::Reality;
+	}
+
+	if (ActorHasTag(FName(TEXT("ChessBoard.Mirror"))))
+	{
+		return EPlayerWorld::Mirror;
+	}
+
+	return EPlayerWorld::Unassigned;
+}
+
+const AConstellationChessBoard* AConstellationChessBoard::GetStateBoard() const
+{
+	return GetBoardWorld() == EPlayerWorld::Mirror ? OtherBoard.Get() : this;
+}
+
+bool AConstellationChessBoard::IsSolved() const
+{
+	const AConstellationChessBoard* StateBoard = GetStateBoard();
+	return StateBoard && StateBoard->WalkedCells == StateBoard->PathCells;
+}
+
 bool AConstellationChessBoard::TryMove(EPlayerWorld PlayerWorld, const FIntPoint& ViewDelta)
 {
-	//마지막칸에 도착한뒤에는 이동 못함
-	if (Tiles.Num() != 64 || !PathCells.IsValidIndex(PathStep + 1))
+	if (!HasAuthority() || Tiles.Num() != 64)
+	{
+		return false;
+	}
+
+	//거울판의 요청도 현실 판의 공용 경로에 적용
+	if (GetBoardWorld() == EPlayerWorld::Mirror)
+	{
+		AConstellationChessBoard* RealityBoard = OtherBoard.Get();
+		return RealityBoard && RealityBoard->TryMove(PlayerWorld, ViewDelta);
+	}
+
+	if (WalkedCells.IsEmpty() || IsSolved())
 	{
 		return false;
 	}
 
 	FIntPoint BoardDelta = ViewDelta;
-
 	if (PlayerWorld == EPlayerWorld::Reality)
 	{
-		//현실플레이어는 위 또는 아래로 이동가능 (1칸)
 		if (ViewDelta.Y != 0 || (ViewDelta.X != -1 && ViewDelta.X != 1))
 		{
-			//방향이 경로와 다르면 말과 불빛을 그대로
-			UE_LOG(LogTemp, Log, TEXT("[Chess] Wrong direction"));
 			return false;
 		}
-
 	}
-
 	else if (PlayerWorld == EPlayerWorld::Mirror)
 	{
-		//거울 플레이어는 왼쪽 또는 오른쪽만 이동가능 (1칸)
 		if (ViewDelta.X != 0 || (ViewDelta.Y != -1 && ViewDelta.Y != 1))
 		{
 			return false;
 		}
 
-		//거울 화면의 왼쪽이동은 현실 판에서 오른쪽 이동
+		//거울 화면의 좌우 입력을 현실 판 기준으로 바꾸기
 		BoardDelta.Y = -ViewDelta.Y;
 	}
-
 	else
 	{
 		return false;
 	}
 
-	//다음 경로가 일치할때만 말이 움직임
-	if (GetCurrentCell() + BoardDelta != PathCells[PathStep + 1])
+	const FIntPoint NextCell = GetCurrentCell() + BoardDelta;
+	if (NextCell.X < 0 || NextCell.X >= 8 || NextCell.Y < 0 || NextCell.Y >= 8)
 	{
 		return false;
 	}
 
-	++PathStep;
-	RefreshPieceVisual();
-
-	//맞는 칸에 갈 때마다 알려주기 (테스트용)
-	UE_LOG(LogTemp, Log, TEXT("[Chess] Correct step: %d / %d"),
-		PathStep, PathCells.Num() - 1);
-
-	//마지막 칸에 도착했을 때 한 번만 성공을 기록
-	if (PathStep == PathCells.Num() - 1)
+	if (WalkedCells.Num() >= 2 && NextCell == WalkedCells.Last(1))
 	{
-		UE_LOG(LogTemp, Log, TEXT("[Chess] Puzzle solved!"));
+		WalkedCells.Pop(EAllowShrinking::No);
+	}
+	else
+	{
+		WalkedCells.Add(NextCell);
 	}
 
+	if (NextCell == PathCells.Last())
+	{
+		UE_LOG(LogTemp, Log, TEXT("[Chess] %s"),
+			IsSolved() ? TEXT("Puzzle solved!") : TEXT("Goal reached, but the path is different"));
+	}
+
+	//서버 화면도 클라이언트의 복제 알림과 같은 표시 갱신을 사용
+	OnRep_WalkedCells();
+	ForceNetUpdate();
 	return true;
 }
 
 FIntPoint AConstellationChessBoard::GetCurrentCell() const
 {
-	return PathCells[PathStep];
+	const AConstellationChessBoard* StateBoard = GetStateBoard();
+	return StateBoard && !StateBoard->WalkedCells.IsEmpty()
+		? StateBoard->WalkedCells.Last()
+		: PathCells[0];
 }
 
 void AConstellationChessBoard::BeginPlay()
 {
 	Super::BeginPlay();
-	
-	//타일을 모두 찾은 뒤에 말 배치
+
 	if (!CacheTiles())
 	{
 		return;
 	}
 
-	//시작하자마자 말을 경로의 첫 칸에 배치
+	const EPlayerWorld BoardWorld = GetBoardWorld();
+	if (BoardWorld != EPlayerWorld::Unassigned)
+	{
+		const EPlayerWorld OtherWorld = BoardWorld == EPlayerWorld::Reality
+			? EPlayerWorld::Mirror
+			: EPlayerWorld::Reality;
+
+		for (TActorIterator<AConstellationChessBoard> It(GetWorld()); It; ++It)
+		{
+			if (It->GetBoardWorld() == OtherWorld)
+			{
+				OtherBoard = *It;
+				break;
+			}
+		}
+	}
+
+	if (HasAuthority() && BoardWorld != EPlayerWorld::Mirror)
+	{
+		WalkedCells.Add(PathCells[0]);
+		OnRep_WalkedCells();
+	}
+
 	RefreshPieceVisual();
 
-	if (bPreviewFirstTwoMoves)
+	if (bPreviewFirstTwoMoves && GetNetMode() == NM_Standalone && BoardWorld != EPlayerWorld::Mirror)
 	{
-		//거울 A: 현실 판에서 오른쪽으로 한 칸 이동합니다.
 		TryMove(EPlayerWorld::Mirror, FIntPoint(0, -1));
-
-		//현실 W: 현실 판에서 위로 한 칸 이동합니다.
 		TryMove(EPlayerWorld::Reality, FIntPoint(-1, 0));
+	}
+}
+
+void AConstellationChessBoard::OnRep_WalkedCells()
+{
+	RefreshPieceVisual();
+
+	if (AConstellationChessBoard* MirrorBoard = OtherBoard.Get())
+	{
+		MirrorBoard->RefreshPieceVisual();
 	}
 }
 
@@ -134,15 +212,20 @@ void AConstellationChessBoard::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	const FVector LineOffset = GetActorUpVector() * 2.0f;
+	const AConstellationChessBoard* StateBoard = GetStateBoard();
+	if (!StateBoard || Tiles.Num() != 64)
+	{
+		return;
+	}
 
-	//PathStep이 2라면 처음 두 구간만 금빛으로 그리기
-	for (int32 Step = 0; Step < PathStep; ++Step)
+	const TArray<FIntPoint>& Trail = StateBoard->WalkedCells;
+	const FVector LineOffset = GetActorUpVector() * 2.0f;
+	for (int32 Step = 1; Step < Trail.Num(); ++Step)
 	{
 		DrawDebugLine(
 			GetWorld(),
-			GetCellWorldLocation(PathCells[Step]) + LineOffset,
-			GetCellWorldLocation(PathCells[Step + 1]) + LineOffset,
+			GetCellWorldLocation(Trail[Step - 1]) + LineOffset,
+			GetCellWorldLocation(Trail[Step]) + LineOffset,
 			FColor(255, 195, 70),
 			false,
 			0.0f,
@@ -154,8 +237,11 @@ void AConstellationChessBoard::Tick(float DeltaTime)
 
 FVector AConstellationChessBoard::GetCellWorldLocation(const FIntPoint& Cell) const
 {
-	//X는 행, Y는 열
-	const int32 TileIndex = Cell.X * 8 + Cell.Y;
+	//거울 판에 그릴 때만 같은 경로의 상하와 좌우를 반전
+	const FIntPoint DisplayCell = GetBoardWorld() == EPlayerWorld::Mirror
+		? FIntPoint(7 - Cell.X, 7 - Cell.Y)
+		: Cell;
+	const int32 TileIndex = DisplayCell.X * 8 + DisplayCell.Y;
 	const UStaticMeshComponent* Tile = Tiles[TileIndex];
 
 	//타일의 실제 위치 위에 고양이를 올리기
@@ -164,7 +250,10 @@ FVector AConstellationChessBoard::GetCellWorldLocation(const FIntPoint& Cell) co
 
 void AConstellationChessBoard::RefreshPieceVisual()
 {
-	PieceMesh->SetWorldLocation(GetCellWorldLocation(GetCurrentCell()));
+	if (Tiles.Num() == 64)
+	{
+		PieceMesh->SetWorldLocation(GetCellWorldLocation(GetCurrentCell()));
+	}
 }
 
 bool AConstellationChessBoard::CacheTiles()

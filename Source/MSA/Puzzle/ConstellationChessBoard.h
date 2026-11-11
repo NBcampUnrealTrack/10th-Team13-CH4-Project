@@ -17,6 +17,13 @@ class MSA_API AConstellationChessBoard : public AActor
 	
 public:	
 	AConstellationChessBoard();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	//자식 블루프린트의 액터 태그로 판이 속한 세계를 구분
+	EPlayerWorld GetBoardWorld() const;
+
+	UFUNCTION(BlueprintPure, Category = "Chess Board")
+	bool IsSolved() const;
 
 	//플레이어 화면 기준으로 한칸 이동 X: 행 Y: 열
 	bool TryMove(EPlayerWorld PlayerWorld, const FIntPoint& ViewDelta);
@@ -41,8 +48,17 @@ private:
 				{5, 1}, {4, 1}, {4, 2}, {4, 3}, {4, 4}, {4, 5}
 	};
 
-	//0이면 출발칸에서 시작 성공 할때마다 1씩 증가
-	int32 PathStep = 0;
+	//현실 판에서 확정한 경로, 마지막 칸이 현재 말의 위치
+	UPROPERTY(ReplicatedUsing = OnRep_WalkedCells)
+	TArray<FIntPoint> WalkedCells;
+
+	//같은 레벨에 배치된 반대 세계의 판
+	TWeakObjectPtr<AConstellationChessBoard> OtherBoard;
+
+	const AConstellationChessBoard* GetStateBoard() const;
+
+	UFUNCTION()
+	void OnRep_WalkedCells();
 
 	//체스판 전체의 위치와 회전 기준값
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess Board",
