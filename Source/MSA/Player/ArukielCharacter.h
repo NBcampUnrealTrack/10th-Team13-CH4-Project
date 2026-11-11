@@ -221,6 +221,21 @@ private:
 
 	//이동키를 처음 눌렀을때 체스판에 한칸 이동 요청
 	void MoveChessPiece(const FInputActionValue& Value);
+	void CloseChessBoardView();
+
+	TWeakObjectPtr<AConstellationChessBoard> ServerControlledChessBoard;
+
+	UFUNCTION(Server, Reliable)
+	void ServerBeginChessBoardControl(AConstellationChessBoard* Board);
+
+	UFUNCTION(Server, Reliable)
+	void ServerMoveChessPiece(FIntPoint ViewDelta);
+
+	UFUNCTION(Server, Reliable)
+	void ServerEndChessBoardControl();
+
+	UFUNCTION(Client, Reliable)
+	void ClientRejectChessBoardControl(AConstellationChessBoard* Board);
 
 	TWeakObjectPtr<AActor> PreviousGlobeViewTarget;
 
