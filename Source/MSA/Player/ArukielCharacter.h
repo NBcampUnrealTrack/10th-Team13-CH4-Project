@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "../MSATypes.h"
 #include "ArukielCharacter.generated.h"
 
 class UCameraComponent;
@@ -22,6 +23,9 @@ class AMagicPatternBoard;
 class UMagicPatternWidget;
 //체스판
 class AConstellationChessBoard;
+
+
+class AArrowBookshelfPuzzle;
 
 UCLASS()
 class MSA_API AArukielCharacter : public ACharacter
@@ -129,6 +133,7 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Globe")
 	void OnGlobeControlEnded();
 
+
 private:
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
@@ -204,6 +209,11 @@ private:
 		bool bSuccess
 	);
 
+	UFUNCTION(Server, Reliable)
+	void ServerInteractWithBookshelf(AArrowBookshelfPuzzle* Puzzle);
+
+	UFUNCTION(Client, Reliable)
+	void ClientReceiveBookshelfMessage(const FString& Message);
 private:
 	TWeakObjectPtr<ALightMirror> ControlledMirror;
 
@@ -270,9 +280,20 @@ private:
 	//사용할 디자인 클래스를 지정
 	UPROPERTY(EditDefaultsOnly, Category = "Magic Pattern")
 	TSubclassOf<UMagicPatternWidget> MagicPatternWidgetClass;
+	UFUNCTION(Client, Reliable)
+	void ClientOpenBookshelfInput(AArrowBookshelfPuzzle* Puzzle);
 
 protected:
 	//해금된 마법진 판과 상호작용했을 때 화면열기
 	UFUNCTION(BlueprintImplementableEvent, Category = "Magic Pattern")
 	void OnMagicPatternBoardOpened(AMagicPatternBoard* Board);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Bookshelf Puzzle")
+	void OnBookshelfOpened(
+		AArrowBookshelfPuzzle* Puzzle,
+		EPlayerWorld World
+	);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Bookshelf Puzzle")
+	void OnBookshelfMessage(const FString& Message);
 };
