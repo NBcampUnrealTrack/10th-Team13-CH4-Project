@@ -37,7 +37,6 @@ ALightEmitter::ALightEmitter()
 namespace
 {
 	constexpr int32 LensSlotCount = 3;
-	constexpr uint8 FullLensMask = (1 << LensSlotCount) - 1;
 
 	//맵 인스턴스에서 메시가 비어 있어도 슬롯에 맞는 기존 렌즈를 표시
 	const TCHAR* const DefaultLensMeshPaths[LensSlotCount] = {
@@ -51,7 +50,7 @@ void ALightEmitter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (!IsValid(ReflectionPuzzleGate))
+	if (!IsValid(ReflectionPuzzleGate) && !bEnableStandaloneLensInteraction)
 	{
 		return;
 	}
@@ -59,7 +58,8 @@ void ALightEmitter::BeginPlay()
 	//기존 영사기 BP에서 레일 위의 렌즈 메시를 찾기
 	TArray<UStaticMeshComponent*> MeshComponents;
 	GetComponents(MeshComponents);
-	for (int32 Slot = 0; Slot < LensSlotCount; ++Slot)
+	const int32 ActiveSlotCount = FMath::Clamp(LensInteractionSlotCount, 1, LensSlotCount);
+	for (int32 Slot = 0; Slot < ActiveSlotCount; ++Slot)
 	{
 		const FName SlotName(*FString::Printf(TEXT("Lens_%02d"), Slot + 1));
 		UStaticMeshComponent* const* Mesh = MeshComponents.FindByPredicate(
@@ -93,7 +93,23 @@ void ALightEmitter::BeginPlay()
 
 bool ALightEmitter::AreAllLensesAttached() const
 {
-	return LensSlots.Num() == LensSlotCount && AttachedLensMask == FullLensMask;
+	const uint8 FullLensMask = (1 << LensSlots.Num()) - 1;
+	return !LensSlots.IsEmpty() && AttachedLensMask == FullLensMask;
+}
+
+bool ALightEmitter::IsLensAttached(int32 SlotIndex) const
+{
+	return LensSlots.IsValidIndex(SlotIndex) && (AttachedLensMask & (1 << SlotIndex)) != 0;
+}
+
+int32 ALightEmitter::GetAttachedLensCount() const
+{
+	int32 Count = 0;
+	for (int32 Slot = 0; Slot < LensSlots.Num(); ++Slot)
+	{
+		Count += IsLensAttached(Slot) ? 1 : 0;
+	}
+	return Count;
 }
 
 int32 ALightEmitter::FindHitLensSlot(const FHitResult& Hit) const
@@ -141,7 +157,7 @@ int32 ALightEmitter::FindHitLensSlot(const FHitResult& Hit) const
 
 bool ALightEmitter::CanInteractWithLens(const FHitResult& Hit) const
 {
-	return LensSlots.Num() == LensSlotCount &&
+	return !LensSlots.IsEmpty() &&
 		(!AreAllLensesAttached() || FindHitLensSlot(Hit) != INDEX_NONE);
 }
 
