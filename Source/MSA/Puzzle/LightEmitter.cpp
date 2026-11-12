@@ -6,6 +6,7 @@
 #include "Components/SceneComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "LightMirror.h"
 #include "LightReceiver.h"
 #include "ReflectionPuzzleGate.h"
@@ -47,11 +48,36 @@ namespace
 	};
 }
 
+ALightEmitter* ALightEmitter::FindPairedEmitter() const
+{
+	ALightEmitter* OtherEmitter = nullptr;
+	for (TActorIterator<ALightEmitter> It(GetWorld()); It; ++It)
+	{
+		if (*It == this)
+		{
+			continue;
+		}
+
+		// 다른 영사기가 여러 대라면 관계가 모호하므로 자동으로 연결하지 않습니다.
+		if (OtherEmitter)
+		{
+			return nullptr;
+		}
+		OtherEmitter = *It;
+	}
+
+	// 레벨의 보드판에 연결된 영사기 한 대와 그 상대만 한 쌍으로 취급합니다.
+	return OtherEmitter &&
+		(IsValid(ReflectionPuzzleGate) != IsValid(OtherEmitter->ReflectionPuzzleGate))
+		? OtherEmitter : nullptr;
+}
+
 void ALightEmitter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (!IsValid(ReflectionPuzzleGate))
+	PairedEmitter = FindPairedEmitter();
+	if (!IsValid(ReflectionPuzzleGate) && !PairedEmitter.IsValid())
 	{
 		return;
 	}
@@ -141,7 +167,8 @@ int32 ALightEmitter::FindHitLensSlot(const FHitResult& Hit) const
 
 bool ALightEmitter::CanInteractWithLens(const FHitResult& Hit) const
 {
-	return LensSlots.Num() == LensSlotCount &&
+	// 렌즈 장착 입력은 보드판에 연결된 영사기에서 받고 상대에는 상태를 표시합니다.
+	return IsValid(ReflectionPuzzleGate) && LensSlots.Num() == LensSlotCount &&
 		(!AreAllLensesAttached() || FindHitLensSlot(Hit) != INDEX_NONE);
 }
 
@@ -173,6 +200,14 @@ void ALightEmitter::InteractWithLens(const FHitResult& Hit)
 
 	OnRep_AttachedLensMask();
 	ForceNetUpdate();
+
+	// 장착 결과를 상대 영사기에도 적용하고 각 영사기의 기존 복제를 사용합니다.
+	if (ALightEmitter* OtherEmitter = PairedEmitter.Get())
+	{
+		OtherEmitter->AttachedLensMask = AttachedLensMask;
+		OtherEmitter->OnRep_AttachedLensMask();
+		OtherEmitter->ForceNetUpdate();
+	}
 }
 
 void ALightEmitter::OnRep_AttachedLensMask()
@@ -181,6 +216,7 @@ void ALightEmitter::OnRep_AttachedLensMask()
 	{
 		UStaticMeshComponent* Lens = LensSlots[Slot];
 		const bool bAttached = (AttachedLensMask & (1 << Slot)) != 0;
+		Lens->SetVisibility(bAttached);
 		Lens->SetHiddenInGame(!bAttached);
 		Lens->SetCollisionResponseToAllChannels(ECR_Ignore);
 		Lens->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
@@ -395,7 +431,14 @@ void ALightEmitter::UpdateAim(float DeltaTime)
 	//회전 각도 제한
 	CurrentYaw = FMath::Clamp(CurrentYaw + YawDelta, -MaxLeftAngle, MaxRightAngle);
 
-	AimPivot->SetRelativeRotation(FRotator(0.f, CurrentYaw, 0.f));
+	OnRep_CurrentYaw();
+
+	// 각 영사기는 레벨에 놓인 기본 방향을 기준으로 같은 조준 각도를 적용합니다.
+	if (ALightEmitter* OtherEmitter = PairedEmitter.Get())
+	{
+		OtherEmitter->CurrentYaw = CurrentYaw;
+		OtherEmitter->OnRep_CurrentYaw();
+	}
 }
 
 void ALightEmitter::UpdateReceiver(ALightReceiver* CurrentReceiver)
