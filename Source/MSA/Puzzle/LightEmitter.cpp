@@ -18,18 +18,18 @@
 ALightEmitter::ALightEmitter()
 {
 	bReplicates = true;
- 	//°æ·Î °»½ÅÀ» À§ÇÑ Tick È°¼ºÈ­
+ 	//ê²½ë¡œ ê°±ì‹ ì„ ìœ„í•œ Tick í™œì„±í™”
 	PrimaryActorTick.bCanEverTick = true;
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	SetRootComponent(SceneRoot);
 
-	//ÁÂ¿ì È¸Àü ´ã´ç Ãà
+	//ì¢Œìš° íšŒì „ ë‹´ë‹¹ ì¶•
 	AimPivot = CreateDefaultSubobject<USceneComponent>(TEXT("AimPivot"));
 	AimPivot->SetupAttachment(SceneRoot);
 
 
-	//AimPivot È¸ÀüÇÏ¸é ºû ¹ß»ç À§Ä¡ ¹æÇâ º¯°æ
+	//AimPivot íšŒì „í•˜ë©´ ë¹› ë°œì‚¬ ìœ„ì¹˜ ë°©í–¥ ë³€ê²½
 	BeamOrigin = CreateDefaultSubobject<UArrowComponent>(TEXT("BeamOrigin"));
 	BeamOrigin->SetupAttachment(AimPivot);
 
@@ -38,9 +38,8 @@ ALightEmitter::ALightEmitter()
 namespace
 {
 	constexpr int32 LensSlotCount = 3;
-	constexpr uint8 FullLensMask = (1 << LensSlotCount) - 1;
 
-	//¸Ê ÀÎ½ºÅÏ½º¿¡¼­ ¸Ş½Ã°¡ ºñ¾î ÀÖ¾îµµ ½½·Ô¿¡ ¸Â´Â ±âÁ¸ ·»Áî¸¦ Ç¥½Ã
+	//ë§µ ì¸ìŠ¤í„´ìŠ¤ì—ì„œ ë©”ì‹œê°€ ë¹„ì–´ ìˆì–´ë„ ìŠ¬ë¡¯ì— ë§ëŠ” ê¸°ì¡´ ë Œì¦ˆë¥¼ í‘œì‹œ
 	const TCHAR* const DefaultLensMeshPaths[LensSlotCount] = {
 		TEXT("/Game/MainLevel/Shared/Items/StaticMeshes/SM_LensStar.SM_LensStar"),
 		TEXT("/Game/MainLevel/Shared/Items/StaticMeshes/SM_LensMoon.SM_LensMoon"),
@@ -58,7 +57,7 @@ ALightEmitter* ALightEmitter::FindPairedEmitter() const
 			continue;
 		}
 
-		// ´Ù¸¥ ¿µ»ç±â°¡ ¿©·¯ ´ë¶ó¸é °ü°è°¡ ¸ğÈ£ÇÏ¹Ç·Î ÀÚµ¿À¸·Î ¿¬°áÇÏÁö ¾Ê½À´Ï´Ù.
+		// ë‹¤ë¥¸ ì˜ì‚¬ê¸°ê°€ ì—¬ëŸ¬ ëŒ€ë¼ë©´ ê´€ê³„ê°€ ëª¨í˜¸í•˜ë¯€ë¡œ ìë™ìœ¼ë¡œ ì—°ê²°í•˜ì§€ ì•ŠìŠµë‹ˆë‹¤.
 		if (OtherEmitter)
 		{
 			return nullptr;
@@ -66,7 +65,7 @@ ALightEmitter* ALightEmitter::FindPairedEmitter() const
 		OtherEmitter = *It;
 	}
 
-	// ·¹º§ÀÇ º¸µåÆÇ¿¡ ¿¬°áµÈ ¿µ»ç±â ÇÑ ´ë¿Í ±× »ó´ë¸¸ ÇÑ ½ÖÀ¸·Î Ãë±ŞÇÕ´Ï´Ù.
+	// ë ˆë²¨ì˜ ë³´ë“œíŒì— ì—°ê²°ëœ ì˜ì‚¬ê¸° í•œ ëŒ€ì™€ ê·¸ ìƒëŒ€ë§Œ í•œ ìŒìœ¼ë¡œ ì·¨ê¸‰í•©ë‹ˆë‹¤.
 	return OtherEmitter &&
 		(IsValid(ReflectionPuzzleGate) != IsValid(OtherEmitter->ReflectionPuzzleGate))
 		? OtherEmitter : nullptr;
@@ -77,15 +76,16 @@ void ALightEmitter::BeginPlay()
 	Super::BeginPlay();
 
 	PairedEmitter = FindPairedEmitter();
-	if (!IsValid(ReflectionPuzzleGate) && !PairedEmitter.IsValid())
+	if (!IsValid(ReflectionPuzzleGate) && !PairedEmitter.IsValid() && !bEnableStandaloneLensInteraction)
 	{
 		return;
 	}
 
-	//±âÁ¸ ¿µ»ç±â BP¿¡¼­ ·¹ÀÏ À§ÀÇ ·»Áî ¸Ş½Ã¸¦ Ã£±â
+	//ê¸°ì¡´ ì˜ì‚¬ê¸° BPì—ì„œ ë ˆì¼ ìœ„ì˜ ë Œì¦ˆ ë©”ì‹œë¥¼ ì°¾ê¸°
 	TArray<UStaticMeshComponent*> MeshComponents;
 	GetComponents(MeshComponents);
-	for (int32 Slot = 0; Slot < LensSlotCount; ++Slot)
+	const int32 ActiveSlotCount = FMath::Clamp(LensInteractionSlotCount, 1, LensSlotCount);
+	for (int32 Slot = 0; Slot < ActiveSlotCount; ++Slot)
 	{
 		const FName SlotName(*FString::Printf(TEXT("Lens_%02d"), Slot + 1));
 		UStaticMeshComponent* const* Mesh = MeshComponents.FindByPredicate(
@@ -119,7 +119,23 @@ void ALightEmitter::BeginPlay()
 
 bool ALightEmitter::AreAllLensesAttached() const
 {
-	return LensSlots.Num() == LensSlotCount && AttachedLensMask == FullLensMask;
+	const uint8 FullLensMask = (1 << LensSlots.Num()) - 1;
+	return !LensSlots.IsEmpty() && AttachedLensMask == FullLensMask;
+}
+
+bool ALightEmitter::IsLensAttached(int32 SlotIndex) const
+{
+	return LensSlots.IsValidIndex(SlotIndex) && (AttachedLensMask & (1 << SlotIndex)) != 0;
+}
+
+int32 ALightEmitter::GetAttachedLensCount() const
+{
+	int32 Count = 0;
+	for (int32 Slot = 0; Slot < LensSlots.Num(); ++Slot)
+	{
+		Count += IsLensAttached(Slot) ? 1 : 0;
+	}
+	return Count;
 }
 
 int32 ALightEmitter::FindHitLensSlot(const FHitResult& Hit) const
@@ -142,7 +158,7 @@ int32 ALightEmitter::FindHitLensSlot(const FHitResult& Hit) const
 			return Slot;
 		}
 
-		//¿µ»ç±â »óÈ£ÀÛ¿ë ¹Ú½º°¡ ·»Áî ¾Õ¿¡ ÀÖ¾îµµ Á¶ÁØ¼±¿¡ ÀÖ´Â ·»Áî¸¦ Ã£±â
+		//ì˜ì‚¬ê¸° ìƒí˜¸ì‘ìš© ë°•ìŠ¤ê°€ ë Œì¦ˆ ì•ì— ìˆì–´ë„ ì¡°ì¤€ì„ ì— ìˆëŠ” ë Œì¦ˆë¥¼ ì°¾ê¸°
 		const UStaticMesh* Mesh = Lens->GetStaticMesh();
 		if (!bHitInteractionBox || !Mesh)
 		{
@@ -167,8 +183,8 @@ int32 ALightEmitter::FindHitLensSlot(const FHitResult& Hit) const
 
 bool ALightEmitter::CanInteractWithLens(const FHitResult& Hit) const
 {
-	// ·»Áî ÀåÂø ÀÔ·ÂÀº º¸µåÆÇ¿¡ ¿¬°áµÈ ¿µ»ç±â¿¡¼­ ¹Ş°í »ó´ë¿¡´Â »óÅÂ¸¦ Ç¥½ÃÇÕ´Ï´Ù.
-	return IsValid(ReflectionPuzzleGate) && LensSlots.Num() == LensSlotCount &&
+	// ë Œì¦ˆ ì¥ì°© ì…ë ¥ì€ ë³´ë“œíŒì— ì—°ê²°ëœ ì˜ì‚¬ê¸°ì—ì„œ ë°›ê³  ìƒëŒ€ì—ëŠ” ìƒíƒœë¥¼ í‘œì‹œí•©ë‹ˆë‹¤.
+	return !LensSlots.IsEmpty() && IsValid(ReflectionPuzzleGate) && LensSlots.Num() == LensSlotCount &&
 		(!AreAllLensesAttached() || FindHitLensSlot(Hit) != INDEX_NONE);
 }
 
@@ -179,7 +195,7 @@ void ALightEmitter::InteractWithLens(const FHitResult& Hit)
 		return;
 	}
 
-	//ÀåÂøµÈ ·»Áî¸¦ Á÷Á¢ ´©¸£¸é ±× ½½·ÔÀ» ºñ¿ì±â
+	//ì¥ì°©ëœ ë Œì¦ˆë¥¼ ì§ì ‘ ëˆ„ë¥´ë©´ ê·¸ ìŠ¬ë¡¯ì„ ë¹„ìš°ê¸°
 	const int32 HitSlot = FindHitLensSlot(Hit);
 	if (HitSlot != INDEX_NONE)
 	{
@@ -201,7 +217,7 @@ void ALightEmitter::InteractWithLens(const FHitResult& Hit)
 	OnRep_AttachedLensMask();
 	ForceNetUpdate();
 
-	// ÀåÂø °á°ú¸¦ »ó´ë ¿µ»ç±â¿¡µµ Àû¿ëÇÏ°í °¢ ¿µ»ç±âÀÇ ±âÁ¸ º¹Á¦¸¦ »ç¿ëÇÕ´Ï´Ù.
+	// ì¥ì°© ê²°ê³¼ë¥¼ ìƒëŒ€ ì˜ì‚¬ê¸°ì—ë„ ì ìš©í•˜ê³  ê° ì˜ì‚¬ê¸°ì˜ ê¸°ì¡´ ë³µì œë¥¼ ì‚¬ìš©í•©ë‹ˆë‹¤.
 	if (ALightEmitter* OtherEmitter = PairedEmitter.Get())
 	{
 		OtherEmitter->AttachedLensMask = AttachedLensMask;
@@ -228,13 +244,13 @@ void ALightEmitter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	//È¸ÀüÀº ¼­¹ö¿¡¼­ °è»ê
+	//íšŒì „ì€ ì„œë²„ì—ì„œ ê³„ì‚°
 	if (HasAuthority())
 	{
 		UpdateAim(DeltaTime);
 	}
 
-	//°¢ PC¿¡¼­ ÇöÀç ¹æÇâ¿¡ ¸Â´Â ºû Ç¥½Ã
+	//ê° PCì—ì„œ í˜„ì¬ ë°©í–¥ì— ë§ëŠ” ë¹› í‘œì‹œ
 	UpdateBeam();
 }
 
@@ -252,7 +268,7 @@ void ALightEmitter::EndControl()
 
 void ALightEmitter::SetTurnInput(float Value)
 {
-	//Á¶ÀÛ ÁßÀÏ¶§¸¸ ÀÔ·Â ÀúÀå
+	//ì¡°ì‘ ì¤‘ì¼ë•Œë§Œ ì…ë ¥ ì €ì¥
 	TurnInput = bIsControlled 
 		? FMath::Clamp(Value, -1.f, 1.f) 
 		: 0.f;
@@ -270,15 +286,15 @@ void ALightEmitter::UpdateBeam()
 
 	ALightReceiver* CurrentReceiver = nullptr;
 
-	//¼¼ ·»Áî°¡ ¸ğµÎ ÀåÂøµÈ °æ¿ì¿¡¸¸ ¼­¹ö¿¡¼­ º¸µåÆÇ µµ´ŞÀ» °Ë»ç
+	//ì„¸ ë Œì¦ˆê°€ ëª¨ë‘ ì¥ì°©ëœ ê²½ìš°ì—ë§Œ ì„œë²„ì—ì„œ ë³´ë“œíŒ ë„ë‹¬ì„ ê²€ì‚¬
 	AReflectionPuzzleGate* PuzzleGate = HasAuthority() && AreAllLensesAttached()
 		? ReflectionPuzzleGate.Get() : nullptr;
 
-	//¹ß»ç±â ½ÃÀÛ
+	//ë°œì‚¬ê¸° ì‹œì‘
 	FVector Start = BeamOrigin->GetComponentLocation();
 	FVector Direction = BeamOrigin->GetForwardVector();
 
-	//ÀüÃ¼ ±æÀÌ°¡ MaxDistance ³ÑÁö ¾Ê°Ô
+	//ì „ì²´ ê¸¸ì´ê°€ MaxDistance ë„˜ì§€ ì•Šê²Œ
 	float RemainingDistance = FMath::Max(0.f, MaxDistance);
 
 	FCollisionQueryParams QueryParams;
@@ -304,22 +320,22 @@ void ALightEmitter::UpdateBeam()
 			ECC_Visibility,
 			QueryParams);
 
-		//Ãæµ¹ Çß´Ù¸é Ç¥¸é¿¡¼­ ¸ØÃß°í ¾Æ´Ï¸é ÃÖ´ë°Å¸®±îÁö Ç¥½Ã
+		//ì¶©ëŒ í–ˆë‹¤ë©´ í‘œë©´ì—ì„œ ë©ˆì¶”ê³  ì•„ë‹ˆë©´ ìµœëŒ€ê±°ë¦¬ê¹Œì§€ í‘œì‹œ
 		const FVector BeamEnd = bHit ? Hit.ImpactPoint : End;
 
-		//µğ¹ö±× Ç¥½Ã¸¦ ²¨µµ °æ·Î °è»ê °¡´É
+		//ë””ë²„ê·¸ í‘œì‹œë¥¼ êº¼ë„ ê²½ë¡œ ê³„ì‚° ê°€ëŠ¥
 		if (bDrawDebug)
 		{
 			DrawDebugLine(World, Start, BeamEnd, FColor::Red, false, -1.f, 0, 2.f);
 
-			//Ãæµ¹ÇÑ À§Ä¡ ³ë¶õ»ö Ç¥½Ã
+			//ì¶©ëŒí•œ ìœ„ì¹˜ ë…¸ë€ìƒ‰ í‘œì‹œ
 			if (bHit)
 			{
 				DrawDebugSphere(World, BeamEnd, 8.f, 12, FColor::Yellow, false, -1.f);
 			}
 		}
 
-		//¾Æ¹«°Íµµ ¸ÂÁö ¾ÊÀ¸¸é Á¾·á
+		//ì•„ë¬´ê²ƒë„ ë§ì§€ ì•Šìœ¼ë©´ ì¢…ë£Œ
 		if (!bHit)
 		{
 			break;
@@ -336,10 +352,10 @@ void ALightEmitter::UpdateBeam()
 			break;
 		}
 
-		//ÀÌµ¿ÇÑ °Å¸®¸¦ ÀüÃ¼°Å¸®¿¡¼­ Â÷°¨
+		//ì´ë™í•œ ê±°ë¦¬ë¥¼ ì „ì²´ê±°ë¦¬ì—ì„œ ì°¨ê°
 		RemainingDistance -= FVector::Distance(Start, BeamEnd);
 
-		//°Å¿ï°ú ¼öÁ¤±¸½½ ¸ğµÎ ±âÁ¸ ÃÖ´ë ¹İ»ç È½¼ö¸¦ °øÀ¯
+		//ê±°ìš¸ê³¼ ìˆ˜ì •êµ¬ìŠ¬ ëª¨ë‘ ê¸°ì¡´ ìµœëŒ€ ë°˜ì‚¬ íšŸìˆ˜ë¥¼ ê³µìœ 
 		if (Bounce >= ReflectionLimit)
 		{
 			break;
@@ -349,13 +365,13 @@ void ALightEmitter::UpdateBeam()
 
 		if (const ALightMirror* Mirror = Cast<ALightMirror>(Hit.GetActor()))
 		{
-			//½ÇÁ¦ °Å¿ïÆÇ¿¡ ¸Â¾ÒÀ» ¶§¸¸ °è»ê
+			//ì‹¤ì œ ê±°ìš¸íŒì— ë§ì•˜ì„ ë•Œë§Œ ê³„ì‚°
 			if (!Mirror->IsMirrorSurface(Hit.GetComponent()))
 			{
 				break;
 			}
 
-			//°Å¿ïÀº ±âÁ¸ ¾Õ¸é ÆÇÁ¤°ú ¹İ»ç ±ÔÄ¢ À¯Áö
+			//ê±°ìš¸ì€ ê¸°ì¡´ ì•ë©´ íŒì •ê³¼ ë°˜ì‚¬ ê·œì¹™ ìœ ì§€
 			if (!Mirror->CalculateReflection(
 				Direction, Hit.ImpactNormal, ReflectedDirection))
 			{
@@ -364,7 +380,7 @@ void ALightEmitter::UpdateBeam()
 		}
 		else if (Cast<AConstellationGlobe>(Hit.GetActor()))
 		{
-			//¼öÁ¤±¸½½ÀÇ ÁöÁ¤µÈ ±¸Çü Ãæµ¹Ã¼¸¸ ¹İ»ç
+			//ìˆ˜ì •êµ¬ìŠ¬ì˜ ì§€ì •ëœ êµ¬í˜• ì¶©ëŒì²´ë§Œ ë°˜ì‚¬
 			const UPrimitiveComponent* HitComponent = Hit.GetComponent();
 			static const FName ReflectorTag(TEXT("CrystalReflector"));
 
@@ -377,13 +393,13 @@ void ALightEmitter::UpdateBeam()
 			const FVector Normal = Hit.ImpactNormal.GetSafeNormal();
 			const double IncidentDot = FVector::DotProduct(Direction, Normal);
 
-			//±¸Ã¼ ¹Ù±ù¿¡¼­ Ç¥¸éÀ¸·Î µé¾î¿À´Â ºû¸¸ ¹İ»ç
+			//êµ¬ì²´ ë°”ê¹¥ì—ì„œ í‘œë©´ìœ¼ë¡œ ë“¤ì–´ì˜¤ëŠ” ë¹›ë§Œ ë°˜ì‚¬
 			if (IncidentDot >= -KINDA_SMALL_NUMBER)
 			{
 				break;
 			}
 
-			//Ãæµ¹ ÁöÁ¡ÀÇ ¹ı¼±À» ±âÁØÀ¸·Î ¹İ»ç ¹æÇâ ±¸ÇÏ±â
+			//ì¶©ëŒ ì§€ì ì˜ ë²•ì„ ì„ ê¸°ì¤€ìœ¼ë¡œ ë°˜ì‚¬ ë°©í–¥ êµ¬í•˜ê¸°
 			ReflectedDirection =
 				(Direction - 2.0 * IncidentDot * Normal).GetSafeNormal();
 		}
@@ -395,7 +411,7 @@ void ALightEmitter::UpdateBeam()
 		Direction = ReflectedDirection;
 
 
-		//°°Àº Ç¥¸éÀ» ´Ù½Ã ¸ÂÁö ¾Ê°Ô »ìÂ¦ÀÌµ¿
+		//ê°™ì€ í‘œë©´ì„ ë‹¤ì‹œ ë§ì§€ ì•Šê²Œ ì‚´ì§ì´ë™
 		const float Offset = FMath::Min(
 			FMath::Max(0.01f, ReflectionOffset),
 			FMath::Max(0.f, RemainingDistance)
@@ -413,27 +429,27 @@ void ALightEmitter::UpdateAim(float DeltaTime)
 	{
 		return;
 	}
-	//Á¶ÀÛÁßÀÌ ¾Æ´Ï°Å³ª È¸ÀüÃàÀÌ ¾øÀ¸¸é return
+	//ì¡°ì‘ì¤‘ì´ ì•„ë‹ˆê±°ë‚˜ íšŒì „ì¶•ì´ ì—†ìœ¼ë©´ return
 	if (!bIsControlled || !AimPivot)
 	{
 		return;
 	}
 
-	//ÀÔ·ÂÀÌ ¾øÀ¸¸é ÇöÀç ¹æÇâ À¯Áö
+	//ì…ë ¥ì´ ì—†ìœ¼ë©´ í˜„ì¬ ë°©í–¥ ìœ ì§€
 	if (FMath::IsNearlyZero(TurnInput))
 	{
 		return;
 	}
 
-	//È¸Àü
+	//íšŒì „
 	const float YawDelta = TurnInput * RotationSpeed * DeltaTime;
 
-	//È¸Àü °¢µµ Á¦ÇÑ
+	//íšŒì „ ê°ë„ ì œí•œ
 	CurrentYaw = FMath::Clamp(CurrentYaw + YawDelta, -MaxLeftAngle, MaxRightAngle);
 
 	OnRep_CurrentYaw();
 
-	// °¢ ¿µ»ç±â´Â ·¹º§¿¡ ³õÀÎ ±âº» ¹æÇâÀ» ±âÁØÀ¸·Î °°Àº Á¶ÁØ °¢µµ¸¦ Àû¿ëÇÕ´Ï´Ù.
+	// ê° ì˜ì‚¬ê¸°ëŠ” ë ˆë²¨ì— ë†“ì¸ ê¸°ë³¸ ë°©í–¥ì„ ê¸°ì¤€ìœ¼ë¡œ ê°™ì€ ì¡°ì¤€ ê°ë„ë¥¼ ì ìš©í•©ë‹ˆë‹¤.
 	if (ALightEmitter* OtherEmitter = PairedEmitter.Get())
 	{
 		OtherEmitter->CurrentYaw = CurrentYaw;
@@ -456,7 +472,7 @@ void ALightEmitter::UpdateReceiver(ALightReceiver* CurrentReceiver)
 		return;
 	}
 
-	//ÀÌÅ» ¾Ë¸²
+	//ì´íƒˆ ì•Œë¦¼
 	PreviousReceiver = CurrentReceiver;
 
 	if (OldReceiver)
@@ -464,7 +480,7 @@ void ALightEmitter::UpdateReceiver(ALightReceiver* CurrentReceiver)
 		OldReceiver->SetLightSource(this, false);
 	}
 
-	//µµ´Ş ¾Ë¸²
+	//ë„ë‹¬ ì•Œë¦¼
 	if (CurrentReceiver)
 	{
 		CurrentReceiver->SetLightSource(this, true);
@@ -473,7 +489,7 @@ void ALightEmitter::UpdateReceiver(ALightReceiver* CurrentReceiver)
 
 void ALightEmitter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	// ¹ß»ç±â°¡ »èÁ¦µÇ°Å³ª ·¹º§¿¡¼­ Á¦°ÅµÉ ¶§µµ ºû ÀÌÅ»À» Àü´ŞÇÕ´Ï´Ù.
+	// ë°œì‚¬ê¸°ê°€ ì‚­ì œë˜ê±°ë‚˜ ë ˆë²¨ì—ì„œ ì œê±°ë  ë•Œë„ ë¹› ì´íƒˆì„ ì „ë‹¬í•©ë‹ˆë‹¤.
 	UpdateReceiver(nullptr);
 
 	Super::EndPlay(EndPlayReason);
