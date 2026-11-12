@@ -4,6 +4,7 @@
 #include "LightReceiver.h"
 #include "FinalCrystalBoard.generated.h"
 
+class UCameraComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class USphereComponent;
@@ -66,8 +67,18 @@ public:
 	bool IsReceivingFrom(const AActor* Source) const;
 	void SetObservedColor(bool bVisible, const FLinearColor& Color);
 
+	UCameraComponent* GetTopViewCamera() const { return TopViewCamera; }
+
 protected:
 	virtual void BeginPlay() override;
+
+	// 체스판처럼 E로 보는 탑뷰 카메라
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Final Puzzle|Camera")
+	TObjectPtr<UCameraComponent> TopViewCamera;
+
+	// 격자 중앙 위 카메라 높이
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Final Puzzle|Camera", meta = (ClampMin = "50.0"))
+	float TopViewHeight = 400.0f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Final Puzzle")
 	TObjectPtr<UStaticMeshComponent> BoardMesh;
@@ -118,6 +129,7 @@ private:
 	void OnRep_CurrentCell();
 
 	void ApplyCellTransform();
+	void UpdateTopViewCamera();
 	uint64 LastCellChangeFrame = 0;
 
 	UFUNCTION()

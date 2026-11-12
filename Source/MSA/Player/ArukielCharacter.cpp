@@ -1,4 +1,5 @@
 #include "ArukielCharacter.h"
+#include "../Puzzle/FinalPuzzleInteractionComponent.h"
 
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -33,6 +34,7 @@
 AArukielCharacter::AArukielCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	FinalPuzzleInteraction = CreateDefaultSubobject<UFinalPuzzleInteractionComponent>(TEXT("FinalPuzzleInteraction"));
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationRoll = false;
@@ -232,7 +234,7 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 		return;
 	}
 
-	if (bIsControllingChessBoard)
+	if (bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingBoard())
 	{
 		return;
 	}
@@ -275,6 +277,12 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 
 void AArukielCharacter::MoveChessPiece(const FInputActionValue& Value)
 {
+	// 최종 퍼즐 격자판 탑뷰 이동
+	if (IsLocallyControlled() && FinalPuzzleInteraction->HandleBoardInput(Value.Get<FVector2D>()))
+	{
+		return;
+	}
+
 	const AConstellationChessBoard* Board = ControlledChessBoard.Get();
 	const AMSAPlayerState* MSAState = GetPlayerState<AMSAPlayerState>();
 	if (!IsLocallyControlled() || !bIsControllingChessBoard || !Board || !MSAState)
@@ -374,7 +382,7 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 		return;
 	}
 
-	if (bIsControllingChessBoard)
+	if (bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingBoard())
 	{
 		return;
 	}
@@ -385,6 +393,12 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 }
 
 void AArukielCharacter::Interact() {
+	//최종 퍼즐 탑뷰 종료
+	if (FinalPuzzleInteraction->IsViewingBoard())
+	{
+		FinalPuzzleInteraction->EndBoardView();
+		return;
+	}
 
 	if (bIsInspecting) {
 		return;
@@ -462,6 +476,12 @@ void AArukielCharacter::Interact() {
 	if (bHit && HitResult.GetActor()){
 
 		AActor* HitActor = HitResult.GetActor();
+		//최종 퍼즐 격자판·렌즈 슬롯 (영사기 본체는 아래 영사기 조작)
+		if (FinalPuzzleInteraction->TryInteract(HitResult))
+		{
+			StopLightMagic();
+			return;
+		}
 
 		if (AArrowBookshelfPuzzle* Puzzle =
 			Cast<AArrowBookshelfPuzzle>(HitActor))
@@ -647,6 +667,7 @@ void AArukielCharacter::StartLightMagic(){
 	}
 
 	bIsLightMagicActive = true;
+	FinalPuzzleInteraction->SetLightInput(true);
 
 	if (LightMagicSpotLight){
 		LightMagicSpotLight->SetVisibility(true);
@@ -658,6 +679,7 @@ void AArukielCharacter::StartLightMagic(){
 }
 
 void AArukielCharacter::StopLightMagic(){
+	FinalPuzzleInteraction->SetLightInput(false);
 	bIsLightMagicActive = false;
 
 	if (LightMagicSpotLight){
@@ -929,7 +951,7 @@ void AArukielCharacter::ServerBeginEmitterControl_Implementation(
 	bool bLensInteraction
 )
 {
-	if (!IsValid(Emitter) || !FirstPersonCamera || !GetWorld())
+	if (!IsValid(Emitter) || (bLensInteraction && Emitter->bFinalPuzzleManaged) || !FirstPersonCamera || !GetWorld())
 	{
 		ClientRejectEmitterControl(Emitter);
 		return;
@@ -938,8 +960,12 @@ void AArukielCharacter::ServerBeginEmitterControl_Implementation(
 	const AMSAPlayerState* MSAState =
 		GetPlayerState<AMSAPlayerState>();
 
+	//최종 퍼즐 거울 영사기는 거울 플레이어가 조작
+	const EPlayerWorld ControlWorld = Emitter->bFinalPuzzleManaged && Emitter->bFinalMirrorSide
+		? EPlayerWorld::Mirror : EPlayerWorld::Reality;
+
 	if (!MSAState ||
-		(!bLensInteraction && MSAState->GetPlayerWorld() != EPlayerWorld::Reality))
+		(!bLensInteraction && MSAState->GetPlayerWorld() != ControlWorld))
 	{
 		ClientRejectEmitterControl(Emitter);
 		return;

@@ -42,6 +42,23 @@ public:
 
 	//플레이어의 좌우 입력 전달 (-1: 왼쪽, 0: 정지, 1: 오른쪽)
 	void SetTurnInput(float Value);
+
+	// 최종 퍼즐 영사기
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Light|Final Puzzle")
+	bool bFinalPuzzleManaged = false;
+	// 거울 플레이어 조작 영사기
+	bool bFinalMirrorSide = false;
+	UFUNCTION(BlueprintPure, Category="Light|Final Puzzle")
+	bool IsFinalBeamEnabled() const { return bFinalBeamEnabled; }
+	void SetFinalBeamEnabled(bool bEnabled);
+	// M4 이후 최종 퍼즐 영사기로 전환
+	void EnterFinalPuzzleMode(bool bMirrorSide);
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Light|Final Puzzle")
+	TObjectPtr<class USphereComponent> FinalLightInput;
+protected:
+	UPROPERTY(Replicated)
+	bool bFinalBeamEnabled = true;
+public:
 protected:
 	virtual void BeginPlay() override;
 

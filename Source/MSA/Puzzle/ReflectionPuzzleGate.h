@@ -16,6 +16,9 @@ public:
 	//렌즈를 모두 장착한 영사기의 광선이 보드판에 닿았는지 확인
 	void EvaluateHit(const FHitResult& Hit);
 
+	//보드판 열림 여부 (최종 퍼즐 전환 확인)
+	bool IsOpen() const { return bIsOpen; }
+
 protected:
 	UPROPERTY(EditInstanceOnly, Category = "Reflection Puzzle")
 	TObjectPtr<AActor> RealityBoard;

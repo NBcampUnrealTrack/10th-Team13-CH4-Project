@@ -35,6 +35,8 @@ class MSA_API AArukielCharacter : public ACharacter
 
 public:
 	AArukielCharacter();
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Player|Final Puzzle")
+	TObjectPtr<class UFinalPuzzleInteractionComponent> FinalPuzzleInteraction;
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;

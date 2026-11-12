@@ -1,4 +1,5 @@
 #include "MSAGameMode.h"
+#include "Puzzle/FinalPuzzleController.h"
 #include "MSAPlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/GameStateBase.h"
@@ -306,4 +307,10 @@ bool AMSAGameMode::PlayerCanRestart_Implementation(
     }
 
     return Super::PlayerCanRestart_Implementation(Player);
+}
+void AMSAGameMode::CompleteFinalPuzzle(AFinalPuzzleController* Puzzle)
+{
+    if (bFinalPuzzleComplete || !IsValid(Puzzle) || Puzzle->GetWorld() != GetWorld() || !Puzzle->IsPuzzleSolved()) return;
+    bFinalPuzzleComplete = true;
+    OnFinalPuzzleComplete();
 }
