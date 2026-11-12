@@ -6,7 +6,9 @@
 
 class UArrowComponent;
 class USceneComponent;
+class UStaticMeshComponent;
 class ALightReceiver;
+class AReflectionPuzzleGate;
 
 UCLASS()
 class MSA_API ALightEmitter : public AActor
@@ -17,6 +19,10 @@ public:
 	ALightEmitter();
 
 	virtual void Tick(float DeltaTime) override;
+
+	//장착할 빈 슬롯 또는 떼어낼 렌즈가 있는지 확인
+	bool CanInteractWithLens(const FHitResult& Hit) const;
+	void InteractWithLens(const FHitResult& Hit);
 
 	//플레이어가 상호작용을 시작할 때
 	void BeginControl();
@@ -31,6 +37,8 @@ public:
 	//플레이어의 좌우 입력 전달 (-1: 왼쪽, 0: 정지, 1: 오른쪽)
 	void SetTurnInput(float Value);
 protected:
+	virtual void BeginPlay() override;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Light")
 	TObjectPtr<USceneComponent> SceneRoot;
 
@@ -70,6 +78,23 @@ private:
 	//발사방향 충돌 검사 끝위치 계산
 	void UpdateBeam();
 
+	// 두 세계의 영사기가 있는 레벨에서 상대 영사기를 찾습니다.
+	ALightEmitter* FindPairedEmitter() const;
+	TWeakObjectPtr<ALightEmitter> PairedEmitter;
+
+	//BP에 배치된 렌즈 메시 세 개를 슬롯으로 사용
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> LensSlots;
+
+	UPROPERTY(ReplicatedUsing = OnRep_AttachedLensMask)
+	uint8 AttachedLensMask = 0;
+
+	UFUNCTION()
+	void OnRep_AttachedLensMask();
+
+	bool AreAllLensesAttached() const;
+	int32 FindHitLensSlot(const FHitResult& Hit) const;
+
 	//현재 발사기를 조작중인지 확인
 	bool bIsControlled = false;
 
@@ -88,6 +113,10 @@ private:
 	TWeakObjectPtr<ALightReceiver> PreviousReceiver;
 
 	void UpdateReceiver(ALightReceiver* CurrentReceiver);
+
+	//판정하는 영사기에만 레벨의 퍼즐 액터를 지정합니다.
+	UPROPERTY(EditInstanceOnly, Category = "Light|Reflection")
+	TObjectPtr<AReflectionPuzzleGate> ReflectionPuzzleGate;
 
 	//거울 연결 
 protected:

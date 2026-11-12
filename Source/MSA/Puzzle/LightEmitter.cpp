@@ -1,14 +1,19 @@
 #include "LightEmitter.h"
 
 #include "Components/ArrowComponent.h"
+#include "Components/BoxComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Components/SceneComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "LightMirror.h"
 #include "LightReceiver.h"
+#include "ReflectionPuzzleGate.h"
 #include "ConstellationGlobe.h"
 #include "Net/UnrealNetwork.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/StaticMeshComponent.h"
 
 ALightEmitter::ALightEmitter()
 {
@@ -30,17 +35,206 @@ ALightEmitter::ALightEmitter()
 
 }
 
+namespace
+{
+	constexpr int32 LensSlotCount = 3;
+	constexpr uint8 FullLensMask = (1 << LensSlotCount) - 1;
+
+	//맵 인스턴스에서 메시가 비어 있어도 슬롯에 맞는 기존 렌즈를 표시
+	const TCHAR* const DefaultLensMeshPaths[LensSlotCount] = {
+		TEXT("/Game/MainLevel/Shared/Items/StaticMeshes/SM_LensStar.SM_LensStar"),
+		TEXT("/Game/MainLevel/Shared/Items/StaticMeshes/SM_LensMoon.SM_LensMoon"),
+		TEXT("/Game/MainLevel/Shared/Items/StaticMeshes/SM_LensSun.SM_LensSun"),
+	};
+}
+
+ALightEmitter* ALightEmitter::FindPairedEmitter() const
+{
+	ALightEmitter* OtherEmitter = nullptr;
+	for (TActorIterator<ALightEmitter> It(GetWorld()); It; ++It)
+	{
+		if (*It == this)
+		{
+			continue;
+		}
+
+		// 다른 영사기가 여러 대라면 관계가 모호하므로 자동으로 연결하지 않습니다.
+		if (OtherEmitter)
+		{
+			return nullptr;
+		}
+		OtherEmitter = *It;
+	}
+
+	// 레벨의 보드판에 연결된 영사기 한 대와 그 상대만 한 쌍으로 취급합니다.
+	return OtherEmitter &&
+		(IsValid(ReflectionPuzzleGate) != IsValid(OtherEmitter->ReflectionPuzzleGate))
+		? OtherEmitter : nullptr;
+}
+
+void ALightEmitter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	PairedEmitter = FindPairedEmitter();
+	if (!IsValid(ReflectionPuzzleGate) && !PairedEmitter.IsValid())
+	{
+		return;
+	}
+
+	//기존 영사기 BP에서 레일 위의 렌즈 메시를 찾기
+	TArray<UStaticMeshComponent*> MeshComponents;
+	GetComponents(MeshComponents);
+	for (int32 Slot = 0; Slot < LensSlotCount; ++Slot)
+	{
+		const FName SlotName(*FString::Printf(TEXT("Lens_%02d"), Slot + 1));
+		UStaticMeshComponent* const* Mesh = MeshComponents.FindByPredicate(
+			[SlotName](const UStaticMeshComponent* Component)
+			{
+				return Component->GetFName() == SlotName;
+			});
+		if (!Mesh)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: Missing lens slot component %s"), *GetName(), *SlotName.ToString());
+			LensSlots.Reset();
+			return;
+		}
+		if (!(*Mesh)->GetStaticMesh())
+		{
+			(*Mesh)->SetMobility(EComponentMobility::Movable);
+			UStaticMesh* DefaultMesh = LoadObject<UStaticMesh>(nullptr, DefaultLensMeshPaths[Slot]);
+			if (!DefaultMesh || !(*Mesh)->SetStaticMesh(DefaultMesh))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("%s: Could not set default lens mesh for %s"),
+					*GetName(), *SlotName.ToString());
+				LensSlots.Reset();
+				return;
+			}
+		}
+		LensSlots.Add(*Mesh);
+	}
+
+	OnRep_AttachedLensMask();
+}
+
+bool ALightEmitter::AreAllLensesAttached() const
+{
+	return LensSlots.Num() == LensSlotCount && AttachedLensMask == FullLensMask;
+}
+
+int32 ALightEmitter::FindHitLensSlot(const FHitResult& Hit) const
+{
+	const UPrimitiveComponent* HitComponent = Hit.GetComponent();
+	const bool bHitInteractionBox = HitComponent && HitComponent->IsA<UBoxComponent>();
+	int32 ClosestSlot = INDEX_NONE;
+	float ClosestTime = 1.0f;
+
+	for (int32 Slot = 0; Slot < LensSlots.Num(); ++Slot)
+	{
+		if ((AttachedLensMask & (1 << Slot)) == 0)
+		{
+			continue;
+		}
+
+		const UStaticMeshComponent* Lens = LensSlots[Slot];
+		if (Lens == HitComponent)
+		{
+			return Slot;
+		}
+
+		//영사기 상호작용 박스가 렌즈 앞에 있어도 조준선에 있는 렌즈를 찾기
+		const UStaticMesh* Mesh = Lens->GetStaticMesh();
+		if (!bHitInteractionBox || !Mesh)
+		{
+			continue;
+		}
+
+		const FTransform& Transform = Lens->GetComponentTransform();
+		FVector Location;
+		FVector Normal;
+		float Time;
+		if (FMath::LineExtentBoxIntersection(Mesh->GetBoundingBox(),
+			Transform.InverseTransformPosition(Hit.TraceStart),
+			Transform.InverseTransformPosition(Hit.TraceEnd), FVector::ZeroVector,
+			Location, Normal, Time) && Time < ClosestTime)
+		{
+			ClosestTime = Time;
+			ClosestSlot = Slot;
+		}
+	}
+	return ClosestSlot;
+}
+
+bool ALightEmitter::CanInteractWithLens(const FHitResult& Hit) const
+{
+	// 렌즈 장착 입력은 보드판에 연결된 영사기에서 받고 상대에는 상태를 표시합니다.
+	return IsValid(ReflectionPuzzleGate) && LensSlots.Num() == LensSlotCount &&
+		(!AreAllLensesAttached() || FindHitLensSlot(Hit) != INDEX_NONE);
+}
+
+void ALightEmitter::InteractWithLens(const FHitResult& Hit)
+{
+	if (!HasAuthority() || !CanInteractWithLens(Hit))
+	{
+		return;
+	}
+
+	//장착된 렌즈를 직접 누르면 그 슬롯을 비우기
+	const int32 HitSlot = FindHitLensSlot(Hit);
+	if (HitSlot != INDEX_NONE)
+	{
+		AttachedLensMask &= ~(1 << HitSlot);
+	}
+	else
+	{
+		for (int32 Slot = 0; Slot < LensSlots.Num(); ++Slot)
+		{
+			const uint8 SlotBit = 1 << Slot;
+			if ((AttachedLensMask & SlotBit) == 0)
+			{
+				AttachedLensMask |= SlotBit;
+				break;
+			}
+		}
+	}
+
+	OnRep_AttachedLensMask();
+	ForceNetUpdate();
+
+	// 장착 결과를 상대 영사기에도 적용하고 각 영사기의 기존 복제를 사용합니다.
+	if (ALightEmitter* OtherEmitter = PairedEmitter.Get())
+	{
+		OtherEmitter->AttachedLensMask = AttachedLensMask;
+		OtherEmitter->OnRep_AttachedLensMask();
+		OtherEmitter->ForceNetUpdate();
+	}
+}
+
+void ALightEmitter::OnRep_AttachedLensMask()
+{
+	for (int32 Slot = 0; Slot < LensSlots.Num(); ++Slot)
+	{
+		UStaticMeshComponent* Lens = LensSlots[Slot];
+		const bool bAttached = (AttachedLensMask & (1 << Slot)) != 0;
+		Lens->SetVisibility(bAttached);
+		Lens->SetHiddenInGame(!bAttached);
+		Lens->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Lens->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		Lens->SetCollisionEnabled(bAttached ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	}
+}
+
 void ALightEmitter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	// 회전은 서버에서 계산
+	//회전은 서버에서 계산
 	if (HasAuthority())
 	{
 		UpdateAim(DeltaTime);
 	}
 
-	// 각 PC에서 현재 방향에 맞는 빛 표시
+	//각 PC에서 현재 방향에 맞는 빛 표시
 	UpdateBeam();
 }
 
@@ -75,6 +269,10 @@ void ALightEmitter::UpdateBeam()
 	}
 
 	ALightReceiver* CurrentReceiver = nullptr;
+
+	//세 렌즈가 모두 장착된 경우에만 서버에서 보드판 도달을 검사
+	AReflectionPuzzleGate* PuzzleGate = HasAuthority() && AreAllLensesAttached()
+		? ReflectionPuzzleGate.Get() : nullptr;
 
 	//발사기 시작
 	FVector Start = BeamOrigin->GetComponentLocation();
@@ -125,6 +323,11 @@ void ALightEmitter::UpdateBeam()
 		if (!bHit)
 		{
 			break;
+		}
+
+		if (IsValid(PuzzleGate))
+		{
+			PuzzleGate->EvaluateHit(Hit);
 		}
 
 		if (ALightReceiver* Receiver = Cast<ALightReceiver>(Hit.GetActor()))
@@ -228,7 +431,14 @@ void ALightEmitter::UpdateAim(float DeltaTime)
 	//회전 각도 제한
 	CurrentYaw = FMath::Clamp(CurrentYaw + YawDelta, -MaxLeftAngle, MaxRightAngle);
 
-	AimPivot->SetRelativeRotation(FRotator(0.f, CurrentYaw, 0.f));
+	OnRep_CurrentYaw();
+
+	// 각 영사기는 레벨에 놓인 기본 방향을 기준으로 같은 조준 각도를 적용합니다.
+	if (ALightEmitter* OtherEmitter = PairedEmitter.Get())
+	{
+		OtherEmitter->CurrentYaw = CurrentYaw;
+		OtherEmitter->OnRep_CurrentYaw();
+	}
 }
 
 void ALightEmitter::UpdateReceiver(ALightReceiver* CurrentReceiver)
@@ -276,6 +486,7 @@ void ALightEmitter::GetLifetimeReplicatedProps(
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ALightEmitter, CurrentYaw);
+	DOREPLIFETIME(ALightEmitter, AttachedLensMask);
 }
 
 void ALightEmitter::OnRep_CurrentYaw()
