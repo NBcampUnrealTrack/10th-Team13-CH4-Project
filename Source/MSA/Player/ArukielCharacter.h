@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "../MSATypes.h"
+#include "../Puzzle/ArrowBookshelfPuzzle.h"
 #include "ArukielCharacter.generated.h"
 
 class UCameraComponent;
@@ -75,6 +76,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Player|Inspect")
 	void RequestStopInspect();
 
+	// 서버에서 확인된 퍼즐 완료 보상을 인벤토리에 지급
+	bool GrantPuzzleReward(FName ItemID);
+
+	UFUNCTION(BlueprintCallable, Category = "Bookshelf Puzzle")
+	void SubmitBookshelfInput(
+		AArrowBookshelfPuzzle* Puzzle,
+		const TArray<EBookshelfArrow>& Input
+	);
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
@@ -133,6 +142,13 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Globe")
 	void OnGlobeControlEnded();
 
+	// 체스판 조작 시작 시 UI 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI")
+	void OnChessBoardControlStarted();
+
+	// 체스판 조작 종료 시 UI 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI")
+	void OnChessBoardControlEnded();
 
 private:
 	void Move(const FInputActionValue& Value);
@@ -214,11 +230,27 @@ private:
 
 	UFUNCTION(Client, Reliable)
 	void ClientReceiveBookshelfMessage(const FString& Message);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitBookshelfInput(
+		AArrowBookshelfPuzzle* Puzzle,
+		const TArray<EBookshelfArrow>& Input
+	);
+
+	UFUNCTION(Client, Reliable)
+	void ClientReceiveBookshelfResult(
+		AArrowBookshelfPuzzle* Puzzle,
+		bool bSuccess
+	);
 private:
 	TWeakObjectPtr<ALightMirror> ControlledMirror;
 
 	//거울 조작 종료, 참조를 해제
 	void StopMirrorControl();
+
+	// 서버에서 거울판 분리 및 장착 처리
+	UFUNCTION(Server, Reliable)
+	void ServerInteractWithMirror(ALightMirror* Mirror, bool bAttach);
 
 	TWeakObjectPtr<AConstellationGlobe> ControlledGlobe;
 
@@ -296,4 +328,10 @@ protected:
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Bookshelf Puzzle")
 	void OnBookshelfMessage(const FString& Message);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Bookshelf Puzzle")
+	void OnBookshelfInputResult(
+		AArrowBookshelfPuzzle* Puzzle,
+		bool bSuccess
+	);
 };
