@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "../MSATypes.h"
+#include "../Puzzle/ArrowBookshelfPuzzle.h"
 #include "ArukielCharacter.generated.h"
 
 class UCameraComponent;
@@ -75,6 +76,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Player|Inspect")
 	void RequestStopInspect();
 
+	UFUNCTION(BlueprintCallable, Category = "Bookshelf Puzzle")
+	void SubmitBookshelfInput(
+		AArrowBookshelfPuzzle* Puzzle,
+		const TArray<EBookshelfArrow>& Input
+	);
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
@@ -214,6 +220,18 @@ private:
 
 	UFUNCTION(Client, Reliable)
 	void ClientReceiveBookshelfMessage(const FString& Message);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitBookshelfInput(
+		AArrowBookshelfPuzzle* Puzzle,
+		const TArray<EBookshelfArrow>& Input
+	);
+
+	UFUNCTION(Client, Reliable)
+	void ClientReceiveBookshelfResult(
+		AArrowBookshelfPuzzle* Puzzle,
+		bool bSuccess
+	);
 private:
 	TWeakObjectPtr<ALightMirror> ControlledMirror;
 
@@ -296,4 +314,10 @@ protected:
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Bookshelf Puzzle")
 	void OnBookshelfMessage(const FString& Message);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Bookshelf Puzzle")
+	void OnBookshelfInputResult(
+		AArrowBookshelfPuzzle* Puzzle,
+		bool bSuccess
+	);
 };

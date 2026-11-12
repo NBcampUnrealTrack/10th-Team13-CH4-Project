@@ -1358,3 +1358,111 @@ void AArukielCharacter::ClientOpenBookshelfInput_Implementation(
 
 	OnBookshelfOpened(Puzzle, EPlayerWorld::Mirror);
 }
+
+void AArukielCharacter::SubmitBookshelfInput(
+	AArrowBookshelfPuzzle* Puzzle,
+	const TArray<EBookshelfArrow>& Input
+)
+{
+	if (IsLocallyControlled())
+	{
+		ServerSubmitBookshelfInput(Puzzle, Input);
+	}
+}
+
+void AArukielCharacter::ServerSubmitBookshelfInput_Implementation(
+	AArrowBookshelfPuzzle* Puzzle,
+	const TArray<EBookshelfArrow>& Input
+)
+{
+	const AMSAPlayerState* MSAState =
+		GetPlayerState<AMSAPlayerState>();
+
+	if (!IsValid(Puzzle) || Puzzle->IsSolved() ||
+		!FirstPersonCamera || !GetWorld() ||
+		!MSAState ||
+		MSAState->GetPlayerWorld() != EPlayerWorld::Mirror ||
+		Input.Num() != 4)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Bookshelf submission rejected: invalid state or input.")
+		);
+
+		ClientReceiveBookshelfResult(Puzzle, false);
+		return;
+	}
+
+	for (EBookshelfArrow Arrow : Input)
+	{
+		if (static_cast<uint8>(Arrow) >
+			static_cast<uint8>(EBookshelfArrow::Right))
+		{
+			ClientReceiveBookshelfResult(Puzzle, false);
+			return;
+		}
+	}
+
+	const FVector Start =
+		FirstPersonCamera->GetComponentLocation();
+
+	const FVector End =
+		Start + GetBaseAimRotation().Vector() * 300.f;
+
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+
+	FHitResult Hit;
+
+	if (!GetWorld()->LineTraceSingleByChannel(
+		Hit,
+		Start,
+		End,
+		ECC_Visibility,
+		Params
+	) ||
+		Hit.GetActor() != Puzzle ||
+		!Puzzle->IsInputComponent(Hit.GetComponent()))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Bookshelf submission rejected: input area is out of reach or blocked.")
+		);
+
+		ClientReceiveBookshelfResult(Puzzle, false);
+		return;
+	}
+
+	const bool bSuccess = Puzzle->SubmitSequence(Input);
+
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("Server: bookshelf submission = %s"),
+		bSuccess ? TEXT("Success") : TEXT("Failed")
+	);
+
+	ClientReceiveBookshelfResult(Puzzle, bSuccess);
+}
+
+void AArukielCharacter::ClientReceiveBookshelfResult_Implementation(
+	AArrowBookshelfPuzzle* Puzzle,
+	bool bSuccess
+)
+{
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
+
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("Bookshelf result received: %s"),
+		bSuccess ? TEXT("Success") : TEXT("Failed")
+	);
+
+	OnBookshelfInputResult(Puzzle, bSuccess);
+}
