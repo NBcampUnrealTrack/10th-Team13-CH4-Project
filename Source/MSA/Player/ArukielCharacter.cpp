@@ -470,13 +470,20 @@ void AArukielCharacter::Interact() {
 		// 1. 영사기인지 확인
 		if (ALightEmitter* Emitter = Cast<ALightEmitter>(HitActor)){
 
+			//렌즈 상호작용에서는 캐릭터를 회전 조작 상태로 전환안함
+			if (Emitter->CanInteractWithLens(HitResult))
+			{
+				ServerBeginEmitterControl(Emitter, true);
+				return;
+			}
+
 			ControlledEmitter = Emitter;
 
 			GetCharacterMovement()->StopMovementImmediately();
 			ConsumeMovementInputVector();
 
 			LastSentEmitterTurnInput = 0.f;
-			ServerBeginEmitterControl(Emitter);
+			ServerBeginEmitterControl(Emitter, false);
 			return;
 		}
 
@@ -904,7 +911,8 @@ void AArukielCharacter::TogglePauseMenu(){
 }
 
 void AArukielCharacter::ServerBeginEmitterControl_Implementation(
-	ALightEmitter* Emitter
+	ALightEmitter* Emitter,
+	bool bLensInteraction
 )
 {
 	if (!IsValid(Emitter) || !FirstPersonCamera || !GetWorld())
@@ -917,7 +925,7 @@ void AArukielCharacter::ServerBeginEmitterControl_Implementation(
 		GetPlayerState<AMSAPlayerState>();
 
 	if (!MSAState ||
-		MSAState->GetPlayerWorld() != EPlayerWorld::Reality)
+		(!bLensInteraction && MSAState->GetPlayerWorld() != EPlayerWorld::Reality))
 	{
 		ClientRejectEmitterControl(Emitter);
 		return;
@@ -948,6 +956,19 @@ void AArukielCharacter::ServerBeginEmitterControl_Implementation(
 			TEXT("Emitter control rejected: target is out of reach or blocked.")
 		);
 
+		ClientRejectEmitterControl(Emitter);
+		return;
+	}
+
+	//거리와 대상이 서버에서도 확인된 뒤에만 렌즈 상태를 변경
+	if (bLensInteraction)
+	{
+		Emitter->InteractWithLens(Hit);
+		return;
+	}
+
+	if (Emitter->CanInteractWithLens(Hit))
+	{
 		ClientRejectEmitterControl(Emitter);
 		return;
 	}
