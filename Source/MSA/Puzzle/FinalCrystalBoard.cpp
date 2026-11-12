@@ -1,5 +1,6 @@
 #include "FinalCrystalBoard.h"
 
+#include "Camera/CameraComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -35,18 +36,25 @@ AFinalCrystalBoard::AFinalCrystalBoard()
 	CrystalHitVolume->SetCollisionResponseToAllChannels(ECR_Ignore);
 	CrystalHitVolume->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	CrystalHitVolume->SetGenerateOverlapEvents(false);
+
+	TopViewCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("TopViewCamera"));
+	TopViewCamera->SetupAttachment(SceneRoot);
+	TopViewCamera->SetFieldOfView(60.0f);
+	TopViewCamera->bUsePawnControlRotation = false;
 }
 
 void AFinalCrystalBoard::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 	ApplyCellTransform();
+	UpdateTopViewCamera();
 }
 
 void AFinalCrystalBoard::BeginPlay()
 {
 	Super::BeginPlay();
 	ApplyCellTransform();
+	UpdateTopViewCamera();
 
 	for (int32 Slot = 0; Slot < ReceiverMesh->GetNumMaterials(); ++Slot)
 	{
@@ -137,6 +145,19 @@ void AFinalCrystalBoard::ApplyCellTransform()
 	const FIntPoint Cell = GetCurrentCoordinates();
 	CrystalPivot->SetRelativeLocation(GridOrigin +
 		FVector(Cell.X * CellSpacing.X, Cell.Y * CellSpacing.Y, 0.0f));
+}
+
+void AFinalCrystalBoard::UpdateTopViewCamera()
+{
+	if (!TopViewCamera || !IsGridLayoutValid())
+	{
+		return;
+	}
+	// 4×4 격자 중앙을 위에서 내려다봄
+	const float Half = (GridSide - 1) * 0.5f;
+	TopViewCamera->SetRelativeLocation(GridOrigin +
+		FVector(Half * CellSpacing.X, Half * CellSpacing.Y, TopViewHeight));
+	TopViewCamera->SetRelativeRotation(FRotator(-90.0f, 0.0f, 0.0f));
 }
 
 bool AFinalCrystalBoard::IsReceivingFrom(const AActor* Source) const

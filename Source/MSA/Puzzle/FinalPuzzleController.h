@@ -7,6 +7,7 @@
 class ALightEmitter;
 class AFinalCrystalBoard;
 class ALightReceiver;
+class APawn;
 
 UENUM(BlueprintType)
 enum class EFinalLensType : uint8
@@ -41,6 +42,31 @@ class MSA_API AFinalPuzzleController : public AActor
 
 public:
 	AFinalPuzzleController();
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Final Puzzle|Play")
+	bool bUseLinkedLightInput = false;
+	// 전용 PIE 맵에서만 시험 렌즈 지급
+	UPROPERTY(EditInstanceOnly, Category="Final Puzzle|Test")
+	bool bProvideTestLenses = false;
+	UFUNCTION(BlueprintPure, Category="Final Puzzle|Play")
+	bool IsLinkedLightPowered() const { return bLinkedLightPowered; }
+	// 이 보드판이 열린 뒤 최종 퍼즐 시작 (비우면 바로 시작)
+	UPROPERTY(EditInstanceOnly, Category="Final Puzzle|Play")
+	TObjectPtr<class AReflectionPuzzleGate> ActivationGate;
+	UFUNCTION(BlueprintPure, Category="Final Puzzle|Play")
+	bool IsFinalModeActive() const { return bFinalModeActive; }
+	UFUNCTION(BlueprintPure, Category="Final Puzzle|Play")
+	ALightEmitter* GetSourceEmitter() const { return SourceEmitter; }
+	UFUNCTION(BlueprintPure, Category="Final Puzzle|Play")
+	ALightEmitter* GetLensEmitter() const { return LensEmitter; }
+	UFUNCTION(BlueprintPure, Category="Final Puzzle|Play")
+	AFinalCrystalBoard* GetRealityBoard() const { return RealityBoard; }
+	UFUNCTION(BlueprintPure, Category="Final Puzzle|Play")
+	AFinalCrystalBoard* GetMirrorBoard() const { return MirrorBoard; }
+	bool ContainsInteractionTarget(const AActor* Target) const;
+	void SetLightPower(APawn* Pawn, bool bPowered);
+	// 렌즈가 있으면 반환, 비어 있으면 가진 렌즈를 순서대로 장착
+	bool TryUseLensSlot(int32 Slot, class UInventoryComponent* Inventory);
+	static FName GetLensItemId(EFinalLensType Lens);
 	virtual void Tick(float DeltaTime) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -143,6 +169,17 @@ protected:
 	bool bColorRevealed = false;
 
 private:
+	UPROPERTY(Replicated)
+	bool bLinkedLightPowered = false;
+	UPROPERTY(ReplicatedUsing = OnRep_FinalModeActive)
+	bool bFinalModeActive = false;
+	bool bFinalModeApplied = false;
+	UFUNCTION()
+	void OnRep_FinalModeActive();
+	TWeakObjectPtr<APawn> PowerOwner;
+	// 슬롯별 마지막 렌즈, 다음 장착 순서 기준
+	TArray<EFinalLensType> LastSlotLens;
+	void UpdateLinkedLight();
 	bool HasValidBoards() const;
 	void ApplyLensVisuals();
 	void SetPuzzlePhase(EFinalPuzzlePhase NewPhase);

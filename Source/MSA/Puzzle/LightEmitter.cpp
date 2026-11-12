@@ -1,4 +1,5 @@
 #include "LightEmitter.h"
+#include "Components/SphereComponent.h"
 
 #include "Components/ArrowComponent.h"
 #include "Components/BoxComponent.h"
@@ -32,6 +33,12 @@ ALightEmitter::ALightEmitter()
 	//AimPivot 회전하면 빛 발사 위치 방향 변경
 	BeamOrigin = CreateDefaultSubobject<UArrowComponent>(TEXT("BeamOrigin"));
 	BeamOrigin->SetupAttachment(AimPivot);
+	FinalLightInput = CreateDefaultSubobject<USphereComponent>(TEXT("FinalLightInput"));
+	FinalLightInput->SetupAttachment(AimPivot);
+	FinalLightInput->SetSphereRadius(40.f);
+	FinalLightInput->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	FinalLightInput->SetCollisionResponseToAllChannels(ECR_Ignore);
+	FinalLightInput->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 }
 
@@ -52,7 +59,7 @@ ALightEmitter* ALightEmitter::FindPairedEmitter() const
 	ALightEmitter* OtherEmitter = nullptr;
 	for (TActorIterator<ALightEmitter> It(GetWorld()); It; ++It)
 	{
-		if (*It == this)
+		if (*It == this || It->bFinalPuzzleManaged)
 		{
 			continue;
 		}
@@ -75,6 +82,7 @@ void ALightEmitter::BeginPlay()
 {
 	Super::BeginPlay();
 
+	if (bFinalPuzzleManaged) return;
 	PairedEmitter = FindPairedEmitter();
 	if (!IsValid(ReflectionPuzzleGate) && !PairedEmitter.IsValid() && !bEnableStandaloneLensInteraction)
 	{
@@ -278,7 +286,7 @@ void ALightEmitter::UpdateBeam()
 {
 	UWorld* World = GetWorld();
 
-	if (!World || !BeamOrigin)
+	if (!World || !BeamOrigin || (bFinalPuzzleManaged && !bFinalBeamEnabled))
 	{
 		UpdateReceiver(nullptr);
 		return;
@@ -501,6 +509,7 @@ void ALightEmitter::GetLifetimeReplicatedProps(
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
+	DOREPLIFETIME(ALightEmitter, bFinalBeamEnabled);
 	DOREPLIFETIME(ALightEmitter, CurrentYaw);
 	DOREPLIFETIME(ALightEmitter, AttachedLensMask);
 }
@@ -512,5 +521,35 @@ void ALightEmitter::OnRep_CurrentYaw()
 		AimPivot->SetRelativeRotation(
 			FRotator(0.f, CurrentYaw, 0.f)
 		);
+	}
+}
+
+void ALightEmitter::SetFinalBeamEnabled(bool bEnabled)
+{
+	if (!HasAuthority() || !bFinalPuzzleManaged) return;
+	bFinalBeamEnabled = bEnabled;
+	if (!bEnabled) UpdateReceiver(nullptr);
+	ForceNetUpdate();
+}
+
+void ALightEmitter::EnterFinalPuzzleMode(bool bMirrorSide)
+{
+	// M4 짝·보드판·렌즈 레일 연결 해제
+	bFinalPuzzleManaged = true;
+	bFinalMirrorSide = bMirrorSide;
+	PairedEmitter.Reset();
+	ReflectionPuzzleGate = nullptr;
+	for (UStaticMeshComponent* Lens : LensSlots)
+	{
+		if (!Lens) continue;
+		Lens->SetVisibility(false);
+		Lens->SetHiddenInGame(true);
+		Lens->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	LensSlots.Reset();
+	if (HasAuthority())
+	{
+		AttachedLensMask = 0;
+		SetFinalBeamEnabled(false);
 	}
 }

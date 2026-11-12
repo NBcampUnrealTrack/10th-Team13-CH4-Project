@@ -1,8 +1,14 @@
 #include "FinalPuzzleController.h"
+#include "Components/SphereComponent.h"
+#include "GameFramework/Pawn.h"
+#include "../MSAGameMode.h"
+#include "../MSAPlayerState.h"
+#include "../Inventory/InventoryComponent.h"
 
 #include "FinalCrystalBoard.h"
 #include "LightEmitter.h"
 #include "LightReceiver.h"
+#include "ReflectionPuzzleGate.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
@@ -43,14 +49,42 @@ void AFinalPuzzleController::BeginPlay()
 			AddTickPrerequisiteActor(LensEmitter);
 		}
 	}
-	ApplyLensVisuals();
+	// 열림 조건이 없으면 바로 최종 퍼즐 시작
+	if (HasAuthority() && bUseLinkedLightInput && !IsValid(ActivationGate))
+	{
+		bFinalModeActive = true;
+	}
+	OnRep_FinalModeActive();
 	RefreshPuzzle();
 }
 
 void AFinalPuzzleController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	// M4 보드판이 열리면 최종 퍼즐로 전환
+	if (!bFinalModeActive && bUseLinkedLightInput && IsValid(ActivationGate) && ActivationGate->IsOpen())
+	{
+		bFinalModeActive = true;
+		OnRep_FinalModeActive();
+		ForceNetUpdate();
+	}
+	UpdateLinkedLight();
 	RefreshPuzzle();
+}
+
+void AFinalPuzzleController::OnRep_FinalModeActive()
+{
+	if (!bFinalModeActive || bFinalModeApplied)
+	{
+		return;
+	}
+	bFinalModeApplied = true;
+	// 현실 영사기는 현실, 거울 영사기는 거울 플레이어가 조작
+	if (SourceEmitter) SourceEmitter->EnterFinalPuzzleMode(true);
+	if (LensEmitter) LensEmitter->EnterFinalPuzzleMode(false);
+	// 거울 플레이어 빛 마법 입력부
+	if (SourceEmitter) SourceEmitter->FinalLightInput->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	ApplyLensVisuals();
 }
 
 void AFinalPuzzleController::RefreshPuzzle()
@@ -82,7 +116,9 @@ void AFinalPuzzleController::RefreshPuzzle()
 		bMatches = HasValidConfiguration() && bBoardsMatch && Rule && Count == 1 &&
 			PuzzlePhase == EFinalPuzzlePhase::Inspection &&
 			GFrameCounter > LastLensChangeFrame && RealityBoard->HasUpdatedLightSample() &&
-			RealityBoard->GetCurrentCell() == Rule->Cell && RealityBoard->IsReceivingFrom(SourceEmitter);
+			RealityBoard->GetCurrentCell() == Rule->Cell &&
+			(!bUseLinkedLightInput || bLinkedLightPowered) &&
+			RealityBoard->IsReceivingFrom(bUseLinkedLightInput ? LensEmitter.Get() : SourceEmitter.Get());
 		if (bMatches)
 		{
 			ObservedColor = Rule->Color;
@@ -113,6 +149,8 @@ void AFinalPuzzleController::RefreshPuzzle()
 	if (bProgressChanged)
 	{
 		OnRep_Progress();
+		// 세 색을 모두 찾으면 조립 단계로
+		TryBeginFinalAssembly();
 	}
 }
 
@@ -246,7 +284,7 @@ bool AFinalPuzzleController::TrySubmitFinalCombination()
 {
 	if (!HasAuthority() || !HasValidConfiguration() || PuzzlePhase != EFinalPuzzlePhase::FinalAssembly ||
 		GFrameCounter <= LastLensChangeFrame || LensSlots != FinalLensOrder ||
-		!ReceivesFrom(FinalMirror, LensEmitter)) return false;
+		(bUseLinkedLightInput && !bLinkedLightPowered) || !ReceivesFrom(FinalMirror, LensEmitter)) return false;
 	SetPuzzlePhase(EFinalPuzzlePhase::Solved);
 	return true;
 }
@@ -294,6 +332,10 @@ void AFinalPuzzleController::OnRep_Progress()
 	if (IsPuzzleSolved() && !bSolvedEventSent)
 	{
 		bSolvedEventSent = true;
+		if (HasAuthority())
+		{
+			if (AMSAGameMode* Mode = GetWorld()->GetAuthGameMode<AMSAGameMode>()) Mode->CompleteFinalPuzzle(this);
+		}
 		OnPuzzleSolved.Broadcast();
 	}
 }
@@ -324,6 +366,11 @@ void AFinalPuzzleController::HandleRealityCellChanged(int32 NewCell)
 
 void AFinalPuzzleController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (HasAuthority() && bUseLinkedLightInput)
+	{
+		if (SourceEmitter) SourceEmitter->SetFinalBeamEnabled(false);
+		if (LensEmitter) LensEmitter->SetFinalBeamEnabled(false);
+	}
 	if (IsValid(RealityBoard))
 	{
 		RealityBoard->OnCellChanged.RemoveDynamic(this, &AFinalPuzzleController::HandleRealityCellChanged);
@@ -338,8 +385,109 @@ void AFinalPuzzleController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AFinalPuzzleController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AFinalPuzzleController, bLinkedLightPowered);
+	DOREPLIFETIME(AFinalPuzzleController, bFinalModeActive);
 	DOREPLIFETIME(AFinalPuzzleController, bColorRevealed);
 	DOREPLIFETIME(AFinalPuzzleController, LensSlots);
 	DOREPLIFETIME(AFinalPuzzleController, DiscoveredLensMask);
 	DOREPLIFETIME(AFinalPuzzleController, PuzzlePhase);
+}
+
+bool AFinalPuzzleController::ContainsInteractionTarget(const AActor* Target) const
+{
+	return bUseLinkedLightInput && bFinalModeActive && Target && (Target == SourceEmitter || Target == LensEmitter ||
+		Target == RealityBoard || Target == MirrorBoard);
+}
+
+FName AFinalPuzzleController::GetLensItemId(EFinalLensType Lens)
+{
+	switch (Lens)
+	{
+	case EFinalLensType::Star: return TEXT("StarLens");
+	case EFinalLensType::Moon: return TEXT("MoonLens");
+	case EFinalLensType::Sun: return TEXT("SunLens");
+	default: return NAME_None;
+	}
+}
+
+bool AFinalPuzzleController::TryUseLensSlot(int32 Slot, UInventoryComponent* Inventory)
+{
+	if (!HasAuthority() || !Inventory || IsPuzzleSolved() || !LensSlots.IsValidIndex(Slot))
+	{
+		return false;
+	}
+	if (LastSlotLens.Num() != LensSlots.Num())
+	{
+		LastSlotLens.Init(EFinalLensType::None, LensSlots.Num());
+	}
+
+	// 끼운 렌즈는 인벤토리로 반환
+	if (IsLensType(LensSlots[Slot]))
+	{
+		EFinalLensType Removed;
+		if (Inventory->GetItemCount() >= Inventory->MaxSlots || !TryRemoveLensFromSlot(Slot, Removed))
+		{
+			return false;
+		}
+		if (!Inventory->AddItem(GetLensItemId(Removed)))
+		{
+			ensure(TrySetLensSlot(Slot, Removed));
+			return false;
+		}
+		LastSlotLens[Slot] = Removed;
+		return true;
+	}
+
+	// 빈 슬롯은 별→달→해 순서로 다음 렌즈 장착
+	const EFinalLensType Cycle[3] = { EFinalLensType::Star, EFinalLensType::Moon, EFinalLensType::Sun };
+	int32 Start = 0;
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		if (Cycle[Index] == LastSlotLens[Slot])
+		{
+			Start = Index + 1;
+		}
+	}
+	for (int32 Step = 0; Step < 3; ++Step)
+	{
+		const EFinalLensType Lens = Cycle[(Start + Step) % 3];
+		const FName Item = GetLensItemId(Lens);
+		if (!Inventory->HasItem(Item) || !CanSetLensSlot(Slot, Lens) || !Inventory->RemoveItem(Item))
+		{
+			continue;
+		}
+		if (!TrySetLensSlot(Slot, Lens))
+		{
+			ensure(Inventory->AddItem(Item));
+			return false;
+		}
+		LastSlotLens[Slot] = Lens;
+		return true;
+	}
+	return false;
+}
+
+void AFinalPuzzleController::SetLightPower(APawn* Pawn, bool bPowered)
+{
+	if (!HasAuthority() || !bUseLinkedLightInput || !bFinalModeActive) return;
+	if (bPowered)
+	{
+		const AMSAPlayerState* State = Pawn ? Pawn->GetPlayerState<AMSAPlayerState>() : nullptr;
+		if (!State || State->GetPlayerWorld() != EPlayerWorld::Mirror || !Pawn->GetController()) return;
+		if (PowerOwner.IsValid() && PowerOwner != Pawn) return;
+		PowerOwner = Pawn;
+	}
+	else if (PowerOwner == Pawn) PowerOwner.Reset();
+	UpdateLinkedLight();
+}
+
+void AFinalPuzzleController::UpdateLinkedLight()
+{
+	if (!HasAuthority() || !bUseLinkedLightInput || !bFinalModeActive) return;
+	const APawn* Pawn = PowerOwner.Get();
+	const AMSAPlayerState* State = Pawn ? Pawn->GetPlayerState<AMSAPlayerState>() : nullptr;
+	bLinkedLightPowered = Pawn && Pawn->GetController() && State &&
+		State->GetPlayerWorld() == EPlayerWorld::Mirror && !IsPuzzleSolved();
+	if (SourceEmitter) SourceEmitter->SetFinalBeamEnabled(bLinkedLightPowered);
+	if (LensEmitter) LensEmitter->SetFinalBeamEnabled(bLinkedLightPowered);
 }
