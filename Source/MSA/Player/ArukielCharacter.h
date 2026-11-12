@@ -178,7 +178,7 @@ private:
 	void StopInspect();
 
 	UFUNCTION(Server, Reliable)
-	void ServerBeginEmitterControl(ALightEmitter* Emitter);
+	void ServerBeginEmitterControl(ALightEmitter* Emitter, bool bLensInteraction);
 
 	UFUNCTION(Server, Reliable)
 	void ServerSetEmitterTurnInput(float Value);
