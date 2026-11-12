@@ -27,6 +27,8 @@
 #include "../Puzzle/MagicPatternWidget.h"
 #include "../Puzzle/ConstellationChessBoard.h"
 #include "../Puzzle/ArrowBookshelfPuzzle.h"
+#include "MSA/Puzzle/LightMirror.h"
+#include "MSA/Inventory/InventoryComponent.h"
 
 AArukielCharacter::AArukielCharacter()
 {
@@ -304,6 +306,11 @@ void AArukielCharacter::CloseChessBoardView()
 	PreviousChessViewTarget.Reset();
 	ControlledChessBoard.Reset();
 	bIsControllingChessBoard = false;
+
+	// 체스판 조작 종료 → 인벤토리 UI 복원 알림
+	if (IsLocallyControlled()){
+		OnChessBoardControlEnded();
+	}
 }
 
 void AArukielCharacter::ServerBeginChessBoardControl_Implementation(AConstellationChessBoard* Board)
@@ -485,30 +492,33 @@ void AArukielCharacter::Interact() {
 		{
 			const UPrimitiveComponent* HitComponent = HitResult.GetComponent();
 
+			// 거울판을 눌렀을 때 → 인벤토리에 보관
 			if (Mirror->IsMirrorSurface(HitComponent))
 			{
-				//거울판을 보고 E를 누르면 판 분리
-				Mirror->SetMirrorAttached(false);
+				ServerInteractWithMirror(Mirror, false);
 				return;
 			}
 
+			// 받침대를 눌렀을 때
 			if (Mirror->IsStand(HitComponent))
 			{
+				// 거울판이 없으면 → 인벤토리에서 꺼내 장착
 				if (!Mirror->IsMirrorAttached())
 				{
-					//빈 받침대에 E를 누르면 같은 거울판을 재장착
-					Mirror->SetMirrorAttached(true);
+					ServerInteractWithMirror(Mirror, true);
 					return;
 				}
 
-				//거울판이 꽂힌 받침대를 선택하면 기존 회전 조작
+				// 거울판이 있으면 → 기존 회전 조작
 				ControlledMirror = Mirror;
+
 				GetCharacterMovement()->StopMovementImmediately();
 				ConsumeMovementInputVector();
+
 				Mirror->BeginControl();
 
-				//재장착과 실제 회전 조작 진입 구분 (테스트용)
-				UE_LOG(LogTemp, Warning, TEXT("Mirror control started: %s"),
+				UE_LOG(LogTemp, Warning,
+					TEXT("Mirror control started: %s"),
 					*GetNameSafe(Mirror));
 			}
 
@@ -568,6 +578,10 @@ void AArukielCharacter::Interact() {
 			ConsumeMovementInputVector();
 			StopLightMagic();
 			PC->SetViewTargetWithBlend(ChessBoard, 0.25f);
+
+			// 체스판 조작 시작 → 인벤토리 UI 알림
+			OnChessBoardControlStarted();
+
 			ServerBeginChessBoardControl(ChessBoard);
 			return;
 		}
@@ -1336,4 +1350,114 @@ void AArukielCharacter::ClientOpenBookshelfInput_Implementation(
 	);
 
 	OnBookshelfOpened(Puzzle, EPlayerWorld::Mirror);
+}
+
+
+
+void AArukielCharacter::ServerInteractWithMirror_Implementation(
+	ALightMirror* Mirror,
+	bool bAttach)
+{
+	// 서버에서만 실행
+	if (!HasAuthority() || !IsValid(Mirror))
+	{
+		return;
+	}
+
+	// 상호작용 거리 확인
+	constexpr float MaxInteractDistance = 350.0f;
+
+	const float DistanceSquared = FVector::DistSquared(
+		GetActorLocation(),
+		Mirror->GetActorLocation()
+	);
+
+	if (DistanceSquared > FMath::Square(MaxInteractDistance))
+	{
+		return;
+	}
+
+	// 인벤토리 컴포넌트 찾기
+	UInventoryComponent* Inventory =
+		FindComponentByClass<UInventoryComponent>();
+
+	if (!IsValid(Inventory))
+	{
+		return;
+	}
+
+	const FName MirrorItemID(TEXT("Mirror"));
+
+	// 거울판 장착
+	if (bAttach)
+	{
+		// 이미 장착된 거울이면 종료
+		if (Mirror->IsMirrorAttached())
+		{
+			return;
+		}
+
+		// 인벤토리에서 거울 제거 성공 시에만 장착
+		if (Inventory->RemoveItem(MirrorItemID))
+		{
+			Mirror->SetMirrorAttached(true);
+
+			UE_LOG(LogTemp, Log,
+				TEXT("Mirror attached: %s"),
+				*GetNameSafe(Mirror));
+		}
+	}
+	// 거울판 분리
+	else
+	{
+		// 이미 분리된 거울이면 종료
+		if (!Mirror->IsMirrorAttached())
+		{
+			return;
+		}
+
+		// 인벤토리에 거울 추가 성공 시에만 분리
+		if (Inventory->AddItem(MirrorItemID))
+		{
+			Mirror->SetMirrorAttached(false);
+
+			UE_LOG(LogTemp, Log,
+				TEXT("Mirror detached: %s"),
+				*GetNameSafe(Mirror));
+		}
+	}
+}
+
+bool AArukielCharacter::GrantPuzzleReward(FName ItemID){
+
+	// 서버에서만 보상 지급 가능
+	if (!HasAuthority()){
+		return false;
+	}
+
+	// 인벤토리 컴포넌트 가져오기
+	UInventoryComponent* Inventory = FindComponentByClass<UInventoryComponent>();
+
+	if (!IsValid(Inventory)){
+
+		return false;
+	}
+
+	// 잘못된 아이템 ID 방지
+	if (ItemID.IsNone()){
+
+		return false;
+	}
+
+	// 인벤토리에 보상 추가
+	if (!Inventory->AddItem(ItemID)){
+
+		UE_LOG(LogTemp, Warning, TEXT("[PuzzleReward] Failed to add: %s"), *ItemID.ToString());
+
+		return false;
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("[PuzzleReward] Granted: %s"), *ItemID.ToString());
+
+	return true;
 }

@@ -9,6 +9,8 @@
 #include "MagicPatternBoard.h"
 #include "ConstellationChessBoard.h"
 #include "EngineUtils.h"
+#include "MSA/Player/ArukielCharacter.h"
+#include "MSA/MSAPlayerState.h"
 
 AConstellationGlobe::AConstellationGlobe()
 {
@@ -342,6 +344,39 @@ void AConstellationGlobe::UpdateAlignment(float DeltaTime)
   //정답으로 보정하고 회전을 잠근 뒤 성공 이벤트를 한번 호출
   bIsSolved = true;
   RotationInput = FVector2D::ZeroVector;
+
+  // 수정구슬 퍼즐 완료 보상: 현실 세계 플레이어에게 SunLens 지급
+  for (TActorIterator<AArukielCharacter> It(GetWorld()); It; ++It)
+  {
+      AArukielCharacter* Player = *It;
+
+      if (!IsValid(Player))
+      {
+          continue;
+      }
+
+      const AMSAPlayerState* MSAState =
+          Player->GetPlayerState<AMSAPlayerState>();
+
+      if (!MSAState ||
+          MSAState->GetPlayerWorld() != EPlayerWorld::Reality)
+      {
+          continue;
+      }
+
+      if (Player->GrantPuzzleReward(FName(TEXT("SunLens"))))
+      {
+          UE_LOG(LogTemp, Log,
+              TEXT("[ConstellationGlobe] SunLens granted to Reality player."));
+      }
+      else
+      {
+          UE_LOG(LogTemp, Warning,
+              TEXT("[ConstellationGlobe] Failed to grant SunLens."));
+      }
+
+      break;
+  }
 
   UE_LOG(LogTemp, Log, TEXT("Constellation solved: %s"),
     *SelectedPatternId.ToString());
