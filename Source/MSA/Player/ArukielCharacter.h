@@ -27,6 +27,7 @@ class AConstellationChessBoard;
 
 
 class AArrowBookshelfPuzzle;
+class AReversedMessagePuzzle;
 
 UCLASS()
 class MSA_API AArukielCharacter : public ACharacter
@@ -83,6 +84,12 @@ public:
 	void SubmitBookshelfInput(
 		AArrowBookshelfPuzzle* Puzzle,
 		const TArray<EBookshelfArrow>& Input
+	);
+
+	UFUNCTION(BlueprintCallable, Category = "Reversed Puzzle")
+	void SubmitReversedAnswer(
+		AReversedMessagePuzzle* Puzzle,
+		const FString& Input
 	);
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
@@ -150,6 +157,40 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "UI")
 	void OnChessBoardControlEnded();
 
+	UFUNCTION(Server, Reliable)
+	void ServerInteractWithReversedPuzzle(
+		AReversedMessagePuzzle* Puzzle
+	);
+
+	UFUNCTION(Client, Reliable)
+	void ClientOpenReversedPuzzle(
+		AReversedMessagePuzzle* Puzzle,
+		bool bShowClue
+	);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitReversedAnswer(
+		AReversedMessagePuzzle* Puzzle,
+		const FString& Input
+	);
+
+	UFUNCTION(Client, Reliable)
+	void ClientReceiveReversedResult(
+		AReversedMessagePuzzle* Puzzle,
+		bool bSuccess
+	);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Reversed Puzzle")
+	void OnReversedPuzzleOpened(
+		AReversedMessagePuzzle* Puzzle,
+		bool bShowClue
+	);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Reversed Puzzle")
+	void OnReversedPuzzleResult(
+		AReversedMessagePuzzle* Puzzle,
+		bool bSuccess
+	);
 private:
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
