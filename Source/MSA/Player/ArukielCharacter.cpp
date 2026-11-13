@@ -396,6 +396,21 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 }
 
 void AArukielCharacter::Interact() {
+
+	UE_LOG(LogTemp, Warning,
+		TEXT("INTERACT | Actor=%s | Local=%d | Role=%d | BookOpen=%d"),
+		*GetName(),
+		IsLocallyControlled() ? 1 : 0,
+		(int32)GetLocalRole(),
+		bIsBookClueOpen ? 1 : 0);
+
+	// 책 UI가 열려 있다면 E키로 닫기
+	if (bIsBookClueOpen)
+	{
+		CloseBookClue();
+		return;
+	}
+
 	//최종 퍼즐 탑뷰 종료
 	if (FinalPuzzleInteraction->IsViewingBoard())
 	{
@@ -981,13 +996,21 @@ void AArukielCharacter::UpdateInteractionPrompt()
 	}
 }
 
-void AArukielCharacter::TogglePauseMenu(){
+void AArukielCharacter::TogglePauseMenu()
+{
+	UE_LOG(LogTemp, Warning, TEXT("ESC INPUT DETECTED!"));
 
-	if (!IsLocallyControlled()){
+	if (!IsLocallyControlled())
+	{
 		return;
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Pause Menu Input Pressed!"));
+	// 책 UI가 열려 있다면 일시정지 대신 책 UI 닫기
+	if (bIsBookClueOpen)
+	{
+		CloseBookClue();
+		return;
+	}
 
 	OnPauseMenuRequested();
 }
@@ -1394,6 +1417,25 @@ void AArukielCharacter::ServerInteractWithBookshelf_Implementation(
 
 	if (bHandled)
 	{
+		const UPrimitiveComponent* HitComponent = Hit.GetComponent();
+
+		if (IsValid(HitComponent))
+		{
+			for (const FName& Tag : HitComponent->ComponentTags)
+			{
+				const FString TagString = Tag.ToString();
+
+				if (TagString.StartsWith(TEXT("RealityBook")) ||
+					TagString.StartsWith(TEXT("MirrorBook")))
+				{
+					// 책은 이미지 UI만 표시
+					ClientOpenBookshelfClue(Tag);
+					return;
+				}
+			}
+		}
+
+		// 책 이외의 기존 상호작용 메시지는 유지
 		ClientReceiveBookshelfMessage(Message);
 	}
 	else
@@ -1424,6 +1466,26 @@ void AArukielCharacter::ClientReceiveBookshelfMessage_Implementation(
 	);
 
 	OnBookshelfMessage(Message);
+}
+
+void AArukielCharacter::ClientOpenBookshelfClue_Implementation(FName BookTag)
+{
+	if (!IsLocallyControlled() || bIsBookClueOpen)
+	{
+		return;
+	}
+
+	UE_LOG(LogTemp, Warning,
+		TEXT("Bookshelf Clue Opened: %s"),
+		*BookTag.ToString());
+
+	bIsBookClueOpen = true;
+
+	UE_LOG(LogTemp, Warning,
+		TEXT("CLIENT BOOK STATE = %s"),
+		bIsBookClueOpen ? TEXT("TRUE") : TEXT("FALSE"));
+
+	OnBookshelfClueOpened(BookTag);
 }
 
 void AArukielCharacter::ClientOpenBookshelfInput_Implementation(
@@ -1855,4 +1917,16 @@ void AArukielCharacter::ServerPickupItem_Implementation(
 	}
 
 	Pickup->TryPickup(this);
+}
+
+void AArukielCharacter::CloseBookClue()
+{
+	if (!bIsBookClueOpen)
+	{
+		return;
+	}
+
+	bIsBookClueOpen = false;
+
+	OnBookClueClosed();
 }
