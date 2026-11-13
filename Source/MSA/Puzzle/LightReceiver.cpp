@@ -3,6 +3,10 @@
 #include "Components/SceneComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
+#include "MSA/Player/ArukielCharacter.h"
+#include "GameFramework/PlayerState.h"
+#include "MSA/MSAPlayerState.h"
 
 
 ALightReceiver::ALightReceiver()
@@ -23,53 +27,51 @@ ALightReceiver::ALightReceiver()
 
 void ALightReceiver::SetLightSource(AActor* Source, bool bReceiving)
 {
-  if (!HasAuthority() || !Source)
-  {
-    return;
-  }
-
-  const TWeakObjectPtr<AActor> SourceRef(Source);
-
-  if (bReceiving)
-  {
-    //광원
-    LightSources.Add(SourceRef);
-  }
-
-  else
-  {
-    LightSources.Remove(SourceRef);
-  }
-
-  //이미 삭제된 광원이 있다면 목록에서 정리
-  for (auto It = LightSources.CreateIterator(); It; ++It)
-  {
-    if (!It->IsValid())
+    if (!HasAuthority() || !Source)
     {
-      It.RemoveCurrent();
+        return;
     }
-  }
 
-  //유효한 광원이 하나라도 있으면 활성 상태
-  const bool bNewActive = LightSources.Num() > 0;
+    const TWeakObjectPtr<AActor> SourceRef(Source);
 
-  //같은 상태라면 연출 이벤트를 다시 실행 X
-  if (bIsActive == bNewActive)
-  {
-    return;
-  }
+    if (bReceiving)
+    {
+        LightSources.Add(SourceRef);
+    }
+    else
+    {
+        LightSources.Remove(SourceRef);
+    }
 
-  bIsActive = bNewActive;
+    // 삭제된 광원 정리
+    for (auto It = LightSources.CreateIterator(); It; ++It)
+    {
+        if (!It->IsValid())
+        {
+            It.RemoveCurrent();
+        }
+    }
 
-  UE_LOG(
-    LogTemp,
-    Log,
-    TEXT("%s: Receiver %s"),
-    *GetName(),
-    bIsActive ? TEXT("Activated") : TEXT("Deactivated")
-  );
+    // 유효한 광원이 하나라도 있으면 활성화
+    const bool bNewActive = LightSources.Num() > 0;
 
-  OnActivationChanged(bIsActive);
+    if (bIsActive == bNewActive)
+    {
+        return;
+    }
+
+    bIsActive = bNewActive;
+
+    UE_LOG(
+        LogTemp,
+        Log,
+        TEXT("%s: Receiver %s"),
+        *GetName(),
+        bIsActive ? TEXT("Activated") : TEXT("Deactivated")
+    );
+
+    // 기존 빛 활성화 연출 유지
+    OnActivationChanged(bIsActive);
 }
 
 void ALightReceiver::GetLifetimeReplicatedProps(

@@ -87,12 +87,13 @@ bool AReversedMessagePuzzle::SubmitAnswer(const FString& Input)
     // 서버 화면에도 서랍 연출 적용
     OnRep_IsSolved();
 
-    // 보상 등 서버에서만 실행할 처리
+    // 퍼즐 완료 시 서버에서 실행할 이벤트
     OnPuzzleSolved();
 
     UE_LOG(LogTemp, Log, TEXT("Reversed puzzle: solved."));
     return true;
 }
+
 
 void AReversedMessagePuzzle::OnRep_IsSolved()
 {

@@ -32,6 +32,7 @@
 
 #include "MSA/Puzzle/LightMirror.h"
 #include "MSA/Inventory/InventoryComponent.h"
+#include "PickupItem.h"
 
 AArukielCharacter::AArukielCharacter()
 {
@@ -478,6 +479,14 @@ void AArukielCharacter::Interact() {
 	if (bHit && HitResult.GetActor()){
 
 		AActor* HitActor = HitResult.GetActor();
+
+		// 아이템을 바라보고 E키를 누르면 획득 요청
+		if (APickupItem* Pickup = Cast<APickupItem>(HitActor))
+		{
+			ServerPickupItem(Pickup);
+			return;
+		}
+
 		//최종 퍼즐 격자판·렌즈 슬롯 (영사기 본체는 아래 영사기 조작)
 		if (FinalPuzzleInteraction->TryInteract(HitResult))
 		{
@@ -900,23 +909,29 @@ void AArukielCharacter::StopGlobeControl()
 }
 
 
-void AArukielCharacter::UpdateInteractionPrompt(){
-
-	// 카메라 또는 월드가 없으면 감지하지 않음
-	if (!FirstPersonCamera || !GetWorld()){
+void AArukielCharacter::UpdateInteractionPrompt()
+{
+	if (!FirstPersonCamera || !GetWorld())
+	{
 		return;
 	}
 
 	bool bShouldShow = false;
+	FText PromptText = FText::GetEmpty();
 
 	// 조사 또는 퍼즐 조작 중에는 안내 UI 숨김
-	const bool bIsBusy = bIsInspecting || ControlledEmitter.IsValid() || ControlledMirror.IsValid() || bIsControllingGlobe;
+	const bool bIsBusy =
+		bIsInspecting ||
+		ControlledEmitter.IsValid() ||
+		ControlledMirror.IsValid() ||
+		bIsControllingGlobe ||
+		bIsControllingChessBoard;
 
-	if (!bIsBusy){
-
-		// 기존 Interact()와 동일한 카메라 위치와 거리 사용
+	if (!bIsBusy)
+	{
 		const FVector Start = FirstPersonCamera->GetComponentLocation();
-		const FVector End = Start + FirstPersonCamera->GetForwardVector() * 300.0f;
+		const FVector End =
+			Start + FirstPersonCamera->GetForwardVector() * 300.0f;
 
 		FHitResult HitResult;
 
@@ -931,16 +946,38 @@ void AArukielCharacter::UpdateInteractionPrompt(){
 			Params
 		);
 
-		// Inspectable 태그가 있는 액터인지 확인
-		if (bHit && IsValid(HitResult.GetActor())){
-			bShouldShow = HitResult.GetActor()->ActorHasTag(TEXT("Inspectable"));
+		if (bHit && IsValid(HitResult.GetActor()))
+		{
+			AActor* HitActor = HitResult.GetActor();
+
+			// 획득 가능한 아이템
+			if (Cast<APickupItem>(HitActor))
+			{
+				bShouldShow = true;
+				PromptText = FText::FromString(TEXT("획득하기"));
+			}
+			// 기존 조사 오브젝트
+			else if (HitActor->ActorHasTag(TEXT("Inspectable")))
+			{
+				bShouldShow = true;
+				PromptText = FText::FromString(TEXT("조사하기"));
+			}
 		}
 	}
 
-	// 표시 상태가 달라졌을 때만 블루프린트 이벤트 호출
-	if (bInteractionPromptVisible != bShouldShow){
+	// 표시 상태가 달라지거나 안내 문구가 변경되면 UI 갱신
+	static const FText EmptyText = FText::GetEmpty();
+
+	if (bInteractionPromptVisible != bShouldShow ||
+		(bShouldShow && !PromptText.EqualTo(LastInteractionPromptText)))
+	{
 		bInteractionPromptVisible = bShouldShow;
-		OnInteractionPromptChanged(bInteractionPromptVisible);
+		LastInteractionPromptText = bShouldShow ? PromptText : EmptyText;
+
+		OnInteractionPromptChanged(
+			bInteractionPromptVisible,
+			LastInteractionPromptText
+		);
 	}
 }
 
@@ -1782,4 +1819,40 @@ void AArukielCharacter::ClientReceiveReversedResult_Implementation(
 	);
 
 	OnReversedPuzzleResult(Puzzle, bSuccess);
+}
+
+void AArukielCharacter::ServerPickupItem_Implementation(
+	APickupItem* Pickup)
+{
+	if (!IsValid(Pickup) || !FirstPersonCamera || !GetWorld())
+	{
+		return;
+	}
+
+	// 서버에서 실제로 바라보는 대상 확인
+	const FVector Start = FirstPersonCamera->GetComponentLocation();
+	const FVector End =
+		Start + GetBaseAimRotation().Vector() * 300.0f;
+
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+
+	FHitResult Hit;
+
+	if (!GetWorld()->LineTraceSingleByChannel(
+		Hit,
+		Start,
+		End,
+		ECC_Visibility,
+		Params))
+	{
+		return;
+	}
+
+	if (Hit.GetActor() != Pickup)
+	{
+		return;
+	}
+
+	Pickup->TryPickup(this);
 }

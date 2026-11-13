@@ -8,6 +8,8 @@ class AFinalPuzzleController;
 class AFinalCrystalBoard;
 class ALightEmitter;
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnFinalBoardViewChanged);
+
 // 최종 퍼즐 조작 연결
 UCLASS(ClassGroup=(Puzzle), meta=(BlueprintSpawnableComponent))
 class MSA_API UFinalPuzzleInteractionComponent : public UActorComponent
@@ -34,6 +36,14 @@ public:
 
 	static AFinalPuzzleController* FindPuzzle(const UWorld* World, const AActor* Target);
 	static int32 FindAimedLensSlot(const ALightEmitter* Emitter, const FVector& Start, const FVector& End);
+
+	// 최종 수정구슬 탑뷰 시작 시 UI 알림
+	UPROPERTY(BlueprintAssignable, Category = "Final Puzzle|UI")
+	FOnFinalBoardViewChanged OnBoardViewStarted;
+
+	// 최종 수정구슬 탑뷰 종료 시 UI 알림
+	UPROPERTY(BlueprintAssignable, Category = "Final Puzzle|UI")
+	FOnFinalBoardViewChanged OnBoardViewEnded;
 
 private:
 	TWeakObjectPtr<AFinalCrystalBoard> ViewedBoard;
