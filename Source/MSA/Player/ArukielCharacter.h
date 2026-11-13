@@ -282,6 +282,9 @@ private:
 	UFUNCTION(Client, Reliable)
 	void ClientReceiveBookshelfMessage(const FString& Message);
 
+	UFUNCTION(Client, Reliable)
+	void ClientOpenBookshelfClue(FName BookTag);
+
 	UFUNCTION(Server, Reliable)
 	void ServerSubmitBookshelfInput(
 		AArrowBookshelfPuzzle* Puzzle,
@@ -293,6 +296,13 @@ private:
 		AArrowBookshelfPuzzle* Puzzle,
 		bool bSuccess
 	);
+
+	// 현재 열려 있는 책 UI 닫기
+	void CloseBookClue();
+
+	// 책 단서 UI가 열려 있는지 확인
+	bool bIsBookClueOpen = false;
+
 private:
 	TWeakObjectPtr<ALightMirror> ControlledMirror;
 
@@ -381,8 +391,14 @@ protected:
 	void OnBookshelfMessage(const FString& Message);
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Bookshelf Puzzle")
+	void OnBookshelfClueOpened(FName BookTag);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Bookshelf Puzzle")
 	void OnBookshelfInputResult(
 		AArrowBookshelfPuzzle* Puzzle,
 		bool bSuccess
 	);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Bookshelf Puzzle")
+	void OnBookClueClosed();
 };

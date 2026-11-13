@@ -80,19 +80,32 @@ AArrowBookshelfPuzzle::AArrowBookshelfPuzzle()
     {
         const float SideOffset = (Index - 1.5f) * 20.f;
 
-        RealityBookBoxes.Add(CreateInteractionBox(
+        UBoxComponent* RealityBook = CreateInteractionBox(
             FString::Printf(TEXT("RealityBook%d"), Index + 1),
             RealityInteractionBox.Get(),
             FVector(0.f, SideOffset, 20.f),
             FVector(6.f, 6.f, 18.f)
-        ));
+        );
 
-        MirrorBookBoxes.Add(CreateInteractionBox(
+        RealityBook->ComponentTags.Add(
+            FName(*FString::Printf(TEXT("RealityBook%d"), Index + 1))
+        );
+
+        RealityBookBoxes.Add(RealityBook);
+
+
+        UBoxComponent* MirrorBook = CreateInteractionBox(
             FString::Printf(TEXT("MirrorBook%d"), Index + 1),
             MirrorInteractionBox.Get(),
             FVector(0.f, SideOffset, 20.f),
             FVector(6.f, 6.f, 18.f)
-        ));
+        );
+
+        MirrorBook->ComponentTags.Add(
+            FName(*FString::Printf(TEXT("MirrorBook%d"), Index + 1))
+        );
+
+        MirrorBookBoxes.Add(MirrorBook);
     }
 
     const TCHAR* ButtonNames[] = {
