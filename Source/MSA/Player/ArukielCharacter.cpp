@@ -28,6 +28,8 @@
 #include "../Puzzle/MagicPatternWidget.h"
 #include "../Puzzle/ConstellationChessBoard.h"
 #include "../Puzzle/ArrowBookshelfPuzzle.h"
+#include "../Puzzle/ReversedMessagePuzzle.h"
+
 #include "MSA/Puzzle/LightMirror.h"
 #include "MSA/Inventory/InventoryComponent.h"
 
@@ -483,6 +485,13 @@ void AArukielCharacter::Interact() {
 			return;
 		}
 
+		if (AReversedMessagePuzzle* ReversedPuzzle =
+			Cast<AReversedMessagePuzzle>(HitActor))
+		{
+			ServerInteractWithReversedPuzzle(ReversedPuzzle);
+			return;
+		}
+		
 		if (AArrowBookshelfPuzzle* Puzzle =
 			Cast<AArrowBookshelfPuzzle>(HitActor))
 		{
@@ -1612,4 +1621,165 @@ void AArukielCharacter::ClientReceiveBookshelfResult_Implementation(
 	);
 
 	OnBookshelfInputResult(Puzzle, bSuccess);
+}
+
+void AArukielCharacter::ServerInteractWithReversedPuzzle_Implementation(
+	AReversedMessagePuzzle* Puzzle
+)
+{
+	if (!IsValid(Puzzle) || Puzzle->IsSolved() ||
+		!FirstPersonCamera || !GetWorld())
+	{
+		return;
+	}
+
+	const AMSAPlayerState* MSAState =
+		GetPlayerState<AMSAPlayerState>();
+
+	if (!MSAState)
+	{
+		return;
+	}
+
+	const FVector Start =
+		FirstPersonCamera->GetComponentLocation();
+
+	const FVector End =
+		Start + GetBaseAimRotation().Vector() * 300.f;
+
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+
+	FHitResult Hit;
+
+	if (!GetWorld()->LineTraceSingleByChannel(
+		Hit,
+		Start,
+		End,
+		ECC_Visibility,
+		Params
+	) || Hit.GetActor() != Puzzle)
+	{
+		return;
+	}
+
+	const EPlayerWorld WorldRole = MSAState->GetPlayerWorld();
+
+	if (WorldRole == EPlayerWorld::Reality &&
+		Puzzle->IsRealityComponent(Hit.GetComponent()))
+	{
+		ClientOpenReversedPuzzle(Puzzle, true);
+	}
+	else if (WorldRole == EPlayerWorld::Mirror &&
+		Puzzle->IsMirrorComponent(Hit.GetComponent()))
+	{
+		ClientOpenReversedPuzzle(Puzzle, false);
+	}
+}
+
+void AArukielCharacter::ClientOpenReversedPuzzle_Implementation(
+	AReversedMessagePuzzle* Puzzle,
+	bool bShowClue
+)
+{
+	if (!IsLocallyControlled() || !IsValid(Puzzle))
+	{
+		return;
+	}
+
+	OnReversedPuzzleOpened(Puzzle, bShowClue);
+}
+
+void AArukielCharacter::SubmitReversedAnswer(
+	AReversedMessagePuzzle* Puzzle,
+	const FString& Input
+)
+{
+	if (!IsLocallyControlled() || !IsValid(Puzzle))
+	{
+		return;
+	}
+
+	// 너무 긴 입력은 보내지 않음
+	if (Input.Len() > 32)
+	{
+		return;
+	}
+
+	ServerSubmitReversedAnswer(Puzzle, Input);
+}
+
+void AArukielCharacter::ServerSubmitReversedAnswer_Implementation(
+	AReversedMessagePuzzle* Puzzle,
+	const FString& Input
+)
+{
+	if (!IsValid(Puzzle))
+	{
+		ClientReceiveReversedResult(Puzzle, false);
+		return;
+	}
+
+	const AMSAPlayerState* MSAState =
+		GetPlayerState<AMSAPlayerState>();
+
+	if (!MSAState ||
+		MSAState->GetPlayerWorld() != EPlayerWorld::Mirror ||
+		Puzzle->IsSolved() ||
+		Input.Len() > 32 ||
+		!FirstPersonCamera ||
+		!GetWorld())
+	{
+		ClientReceiveReversedResult(Puzzle, false);
+		return;
+	}
+
+	const FVector Start =
+		FirstPersonCamera->GetComponentLocation();
+
+	const FVector End =
+		Start + GetBaseAimRotation().Vector() * 300.f;
+
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+
+	FHitResult Hit;
+
+	if (!GetWorld()->LineTraceSingleByChannel(
+		Hit,
+		Start,
+		End,
+		ECC_Visibility,
+		Params
+	) ||
+		Hit.GetActor() != Puzzle ||
+		!Puzzle->IsMirrorComponent(Hit.GetComponent()))
+	{
+		ClientReceiveReversedResult(Puzzle, false);
+		return;
+	}
+
+	const bool bSuccess = Puzzle->SubmitAnswer(Input);
+
+	ClientReceiveReversedResult(Puzzle, bSuccess);
+}
+
+void AArukielCharacter::ClientReceiveReversedResult_Implementation(
+	AReversedMessagePuzzle* Puzzle,
+	bool bSuccess
+)
+{
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
+
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("Reversed puzzle result: %s"),
+		bSuccess ? TEXT("Success") : TEXT("Failed")
+	);
+
+	OnReversedPuzzleResult(Puzzle, bSuccess);
 }
