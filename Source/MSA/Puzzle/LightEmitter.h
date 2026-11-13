@@ -24,6 +24,12 @@ public:
 	bool CanInteractWithLens(const FHitResult& Hit) const;
 	void InteractWithLens(const FHitResult& Hit);
 
+	UFUNCTION(BlueprintPure, Category = "Light|Lens")
+	bool IsLensAttached(int32 SlotIndex) const;
+
+	UFUNCTION(BlueprintPure, Category = "Light|Lens")
+	int32 GetAttachedLensCount() const;
+
 	//플레이어가 상호작용을 시작할 때
 	void BeginControl();
 
@@ -36,6 +42,23 @@ public:
 
 	//플레이어의 좌우 입력 전달 (-1: 왼쪽, 0: 정지, 1: 오른쪽)
 	void SetTurnInput(float Value);
+
+	// 최종 퍼즐 영사기
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Light|Final Puzzle")
+	bool bFinalPuzzleManaged = false;
+	// 거울 플레이어 조작 영사기
+	bool bFinalMirrorSide = false;
+	UFUNCTION(BlueprintPure, Category="Light|Final Puzzle")
+	bool IsFinalBeamEnabled() const { return bFinalBeamEnabled; }
+	void SetFinalBeamEnabled(bool bEnabled);
+	// M4 이후 최종 퍼즐 영사기로 전환
+	void EnterFinalPuzzleMode(bool bMirrorSide);
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Light|Final Puzzle")
+	TObjectPtr<class USphereComponent> FinalLightInput;
+protected:
+	UPROPERTY(Replicated)
+	bool bFinalBeamEnabled = true;
+public:
 protected:
 	virtual void BeginPlay() override;
 
@@ -70,6 +93,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Aim",
 		meta = (ClampMin = "0.0", ClampMax = "180.0"))
 	float MaxRightAngle = 60.0f;
+
+	// 관문 없이 렌즈 사용
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Lens")
+	bool bEnableStandaloneLensInteraction = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Lens",
+		meta = (ClampMin = "1", ClampMax = "3"))
+	int32 LensInteractionSlotCount = 3;
 
 	//발사기가 제거될때 목표에 빛 이탈 알림
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

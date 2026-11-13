@@ -13,6 +13,14 @@ class MSA_API AMSAGameMode : public AGameModeBase
 
 public:
 	AMSAGameMode();
+	void CompleteFinalPuzzle(class AFinalPuzzleController* Puzzle);
+	UFUNCTION(BlueprintPure, Category="Game|Ending")
+	bool IsFinalPuzzleComplete() const { return bFinalPuzzleComplete; }
+	UFUNCTION(BlueprintImplementableEvent, Category="Game|Ending")
+	void OnFinalPuzzleComplete();
+private:
+	bool bFinalPuzzleComplete = false;
+public:
 	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
 
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;

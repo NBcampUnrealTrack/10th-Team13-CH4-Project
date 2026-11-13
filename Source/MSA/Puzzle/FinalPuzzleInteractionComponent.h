@@ -1,0 +1,58 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "FinalPuzzleInteractionComponent.generated.h"
+
+class AFinalPuzzleController;
+class AFinalCrystalBoard;
+class ALightEmitter;
+
+// 최종 퍼즐 조작 연결
+UCLASS(ClassGroup=(Puzzle), meta=(BlueprintSpawnableComponent))
+class MSA_API UFinalPuzzleInteractionComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UFinalPuzzleInteractionComponent();
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	// E 입력 처리. 영사기 본체는 기존 영사기 조작으로 넘김
+	bool TryInteract(const FHitResult& Hit);
+
+	UFUNCTION(BlueprintPure, Category="Final Puzzle")
+	bool IsViewingBoard() const { return ViewedBoard.IsValid(); }
+
+	void EndBoardView();
+
+	// 탑뷰 WASD 한 칸 이동
+	bool HandleBoardInput(const FVector2D& Input);
+
+	void SetLightInput(bool bPressed);
+
+	static AFinalPuzzleController* FindPuzzle(const UWorld* World, const AActor* Target);
+	static int32 FindAimedLensSlot(const ALightEmitter* Emitter, const FVector& Start, const FVector& End);
+
+private:
+	TWeakObjectPtr<AFinalCrystalBoard> ViewedBoard;
+	TWeakObjectPtr<AActor> PreviousViewTarget;
+	TWeakObjectPtr<AFinalCrystalBoard> ServerViewedBoard;
+	TWeakObjectPtr<AFinalPuzzleController> PoweredPuzzle;
+	bool bLightHeld = false;
+	bool bTestLensesProvided = false;
+
+	bool GetAim(FVector& OutStart, FVector& OutEnd, float Range) const;
+	AActor* TraceTarget(float Range) const;
+	bool IsPlayerWorld(bool bReality) const;
+	void StopPower();
+	void CloseBoardViewLocal();
+
+	UFUNCTION(Server, Reliable) void ServerBeginBoardView(AFinalCrystalBoard* Board);
+	UFUNCTION(Server, Reliable) void ServerEndBoardView();
+	UFUNCTION(Server, Reliable) void ServerMoveBoard(FIntPoint ScreenDelta);
+	UFUNCTION(Client, Reliable) void ClientRejectBoardView(AFinalCrystalBoard* Board);
+	UFUNCTION(Server, Reliable) void ServerUseLensSlot(ALightEmitter* Emitter);
+	UFUNCTION(Server, Reliable) void ServerLight(bool bPressed);
+};
