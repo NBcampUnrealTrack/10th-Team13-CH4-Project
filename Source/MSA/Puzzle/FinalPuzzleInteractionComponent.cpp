@@ -140,6 +140,10 @@ bool UFinalPuzzleInteractionComponent::TryInteract(const FHitResult& Hit)
 		Character->GetCharacterMovement()->StopMovementImmediately();
 		Character->ConsumeMovementInputVector();
 		PC->SetViewTargetWithBlend(Board, 0.25f);
+
+		// 최종 수정구슬 조작 시작 → UI 숨김 알림
+		OnBoardViewStarted.Broadcast();
+
 		ServerBeginBoardView(Board);
 		return true;
 	}
@@ -268,6 +272,9 @@ void UFinalPuzzleInteractionComponent::EndBoardView()
 	}
 	CloseBoardViewLocal();
 	ServerEndBoardView();
+
+	// 최종 수정구슬 조작 종료 → UI 복원 알림
+	OnBoardViewEnded.Broadcast();
 }
 
 void UFinalPuzzleInteractionComponent::CloseBoardViewLocal()

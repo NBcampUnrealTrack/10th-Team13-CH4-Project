@@ -9,8 +9,6 @@
 #include "MagicPatternBoard.h"
 #include "ConstellationChessBoard.h"
 #include "EngineUtils.h"
-#include "MSA/Player/ArukielCharacter.h"
-#include "MSA/MSAPlayerState.h"
 
 AConstellationGlobe::AConstellationGlobe()
 {
@@ -324,79 +322,56 @@ void AConstellationGlobe::SetRotationInput(const FVector2D& Value)
 
 void AConstellationGlobe::UpdateAlignment(float DeltaTime)
 {
-  if (ActiveEdges.IsEmpty())
-  {
-    return;
-  }
-
-  if (!IsScreenShapeAligned())
-  {
-    AlignmentHoldSeconds = 0.0f;
-    return;
-  }
-
-  AlignmentHoldSeconds += DeltaTime;
-  if (AlignmentHoldSeconds < RequiredHoldSeconds)
-  {
-    return;
-  }
-
-  //정답으로 보정하고 회전을 잠근 뒤 성공 이벤트를 한번 호출
-  bIsSolved = true;
-  RotationInput = FVector2D::ZeroVector;
-
-  // 수정구슬 퍼즐 완료 보상: 현실 세계 플레이어에게 SunLens 지급
-  for (TActorIterator<AArukielCharacter> It(GetWorld()); It; ++It)
-  {
-      AArukielCharacter* Player = *It;
-
-      if (!IsValid(Player))
-      {
-          continue;
-      }
-
-      const AMSAPlayerState* MSAState =
-          Player->GetPlayerState<AMSAPlayerState>();
-
-      if (!MSAState ||
-          MSAState->GetPlayerWorld() != EPlayerWorld::Reality)
-      {
-          continue;
-      }
-
-      if (Player->GrantPuzzleReward(FName(TEXT("SunLens"))))
-      {
-          UE_LOG(LogTemp, Log,
-              TEXT("[ConstellationGlobe] SunLens granted to Reality player."));
-      }
-      else
-      {
-          UE_LOG(LogTemp, Warning,
-              TEXT("[ConstellationGlobe] Failed to grant SunLens."));
-      }
-
-      break;
-  }
-
-  UE_LOG(LogTemp, Log, TEXT("Constellation solved: %s"),
-    *SelectedPatternId.ToString());
-
-  if (IsValid(LinkedPatternBoard))
-  {
-    LinkedPatternBoard->Unlock();
-  }
-
-  //서버에서 완성한 별자리로 두 체스판의 공용 경로를 시작
-  for (TActorIterator<AConstellationChessBoard> It(GetWorld()); It; ++It)
-  {
-    if (It->GetBoardWorld() == EPlayerWorld::Reality)
+    if (ActiveEdges.IsEmpty())
     {
-      It->ActivatePattern(SelectedPatternId);
-      break;
+        return;
     }
-  }
 
-  OnConstellationSolved(SelectedPatternId);
+    if (!IsScreenShapeAligned())
+    {
+        AlignmentHoldSeconds = 0.0f;
+        return;
+    }
+
+    AlignmentHoldSeconds += DeltaTime;
+
+    if (AlignmentHoldSeconds < RequiredHoldSeconds)
+    {
+        return;
+    }
+
+    // 정답으로 보정하고 회전을 잠근 뒤 성공 처리
+    bIsSolved = true;
+    RotationInput = FVector2D::ZeroVector;
+
+    // SunLens 자동 지급 제거
+    // 아이템은 BP_PickupItem을 통해 E키로 획득
+
+    UE_LOG(
+        LogTemp,
+        Log,
+        TEXT("Constellation solved: %s"),
+        *SelectedPatternId.ToString()
+    );
+
+    // 기존 마법 문양판 해금 기능 유지
+    if (IsValid(LinkedPatternBoard))
+    {
+        LinkedPatternBoard->Unlock();
+    }
+
+    // 기존 체스판 경로 활성화 기능 유지
+    for (TActorIterator<AConstellationChessBoard> It(GetWorld()); It; ++It)
+    {
+        if (It->GetBoardWorld() == EPlayerWorld::Reality)
+        {
+            It->ActivatePattern(SelectedPatternId);
+            break;
+        }
+    }
+
+    // 기존 퍼즐 완료 연출 유지
+    OnConstellationSolved(SelectedPatternId);
 }
 
 bool AConstellationGlobe::IsScreenShapeAligned() const

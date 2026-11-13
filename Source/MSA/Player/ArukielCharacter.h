@@ -13,6 +13,7 @@ struct FInputActionValue;
 class UStaticMeshComponent;
 class USceneComponent;
 class USpotLightComponent;
+class APickupItem;
 
 //빛 발사기 조작 클래스 전방 선언
 class ALightEmitter;
@@ -56,7 +57,7 @@ public:
 
 	// 상호작용 안내 UI 표시 상태 변경
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Interaction")
-	void OnInteractionPromptChanged(bool bShow);
+	void OnInteractionPromptChanged(bool bShow, const FText& PromptText);
 
 	// 일시정지 메뉴 입력 시 블루프린트에 알림
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|UI")
@@ -93,6 +94,10 @@ public:
 		AReversedMessagePuzzle* Puzzle,
 		const FString& Input
 	);
+
+	UFUNCTION(Server, Reliable)
+	void ServerPickupItem(APickupItem* Pickup);
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
@@ -206,6 +211,9 @@ private:
 
 	// 현재 상호작용 안내 UI 표시 상태
 	bool bInteractionPromptVisible = false;
+
+	// 마지막으로 표시한 안내 문구
+	FText LastInteractionPromptText;
 
 	bool bIsLightMagicActive = false;
 

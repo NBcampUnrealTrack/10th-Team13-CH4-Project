@@ -11,8 +11,6 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "EngineUtils.h"
-#include "MSA/Player/ArukielCharacter.h"
-#include "MSA/MSAPlayerState.h"
 
 namespace
 {
@@ -242,47 +240,23 @@ bool AConstellationChessBoard::TryMove(EPlayerWorld PlayerWorld, const FIntPoint
 		{
 			UE_LOG(LogTemp, Log, TEXT("Puzzle solved!"));
 
-			if (!bRewardGranted)
-			{
-				for (TActorIterator<AArukielCharacter> It(GetWorld()); It; ++It)
-				{
-					AArukielCharacter* Player = *It;
-
-					if (!IsValid(Player))
-					{
-						continue;
-					}
-
-					const AMSAPlayerState* MSAState =
-						Player->GetPlayerState<AMSAPlayerState>();
-
-					if (!MSAState ||
-						MSAState->GetPlayerWorld() != EPlayerWorld::Reality)
-					{
-						continue;
-					}
-
-					if (Player->GrantPuzzleReward(FName(TEXT("StarLens"))))
-					{
-						bRewardGranted = true;
-
-						UE_LOG(LogTemp, Log,
-							TEXT("[ChessBoard] StarLens granted to Reality player."));
-					}
-
-					break;
-				}
-			}
+			// StarLens 자동 지급 제거
+			// 아이템은 E키로 직접 획득
 		}
 		else
 		{
-			UE_LOG(LogTemp, Log, TEXT("Goal reached, but the path is different"));
+			UE_LOG(
+				LogTemp,
+				Log,
+				TEXT("Goal reached, but the path is different")
+			);
 		}
 	}
 
-	//서버 화면도 클라이언트의 복제 알림과 같은 표시 갱신을 사용
+	// 서버 화면도 클라이언트의 복제 알림과 같은 표시 갱신을 사용
 	OnRep_PuzzleState();
 	ForceNetUpdate();
+
 	return true;
 }
 

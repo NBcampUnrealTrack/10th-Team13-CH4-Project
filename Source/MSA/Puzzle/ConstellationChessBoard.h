@@ -119,8 +119,4 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess Board|Interaction",
 		meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UBoxComponent> InteractionBox;
-
-	// 별자리 체스판 보상 지급 완료 여부
-	UPROPERTY()
-	bool bRewardGranted = false;
 };
