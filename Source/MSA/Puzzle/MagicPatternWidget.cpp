@@ -3,6 +3,8 @@
 #include "MagicPatternBoard.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
@@ -42,6 +44,7 @@ bool UMagicPatternWidget::OpenBoard(AMagicPatternBoard* Board)
     return false;
   }
 
+  SubmissionFeedback = FText::GetEmpty();
   TargetBoard = Board;
   bSubmissionPending = false;
   EnteredNodes.Reset();
@@ -66,6 +69,11 @@ bool UMagicPatternWidget::OpenBoard(AMagicPatternBoard* Board)
 
 void UMagicPatternWidget::CloseBoard()
 {
+  if (UWorld* World = GetWorld())
+  {
+    World->GetTimerManager().ClearTimer(SuccessCloseTimer);
+  }
+  SubmissionFeedback = FText::GetEmpty();
   bSubmissionPending = false;
   bIsDrawing = false;
   EnteredNodes.Reset();
@@ -251,6 +259,7 @@ FReply UMagicPatternWidget::NativeOnMouseButtonUp(
     }
 
     // 호스트에서는 결과가 즉시 올 수도 있어 요청 전에 설정
+    SubmissionFeedback = FText::GetEmpty();
     bSubmissionPending = true;
     Character->SubmitMagicPattern(Board, EnteredNodes);
 
@@ -334,6 +343,21 @@ int32 UMagicPatternWidget::NativePaint(
     DrawLine(LineLayer + 1, MoveTemp(Circle), Color, 3.0f);
   }
 
+  if (!SubmissionFeedback.IsEmpty())
+  {
+    const FVector2D Position = GetDotCenter(Geometry, 12) + FVector2D(0.0, 24.0);
+    const FLinearColor Color = bSubmissionPending
+      ? FLinearColor(0.45f, 1.0f, 0.55f)
+      : FLinearColor(1.0f, 0.55f, 0.48f);
+    FSlateDrawElement::MakeText(
+      DrawElements, LineLayer + 2,
+      Geometry.ToPaintGeometry(FVector2f(220.0f, 28.0f),
+        FSlateLayoutTransform(FVector2f(Position))),
+      SubmissionFeedback, FCoreStyle::GetDefaultFontStyle("Bold", 18),
+      ESlateDrawEffect::None, Color);
+    return LineLayer + 2;
+  }
+
   return LineLayer + 1;
 }
 
@@ -358,12 +382,25 @@ void UMagicPatternWidget::HandleSubmissionResult(
         bSuccess ? TEXT("Success") : TEXT("Failed")
     );
 
-    if (bSuccess)
+    if (!bSuccess)
     {
-        CloseBoard();
+        SubmissionFeedback = NSLOCTEXT("MagicPattern", "Failed", "Wrong pattern. Try again.");
+        EnteredNodes.Reset();
+        InvalidateLayoutAndVolatility();
+        return;
+    }
+
+    //성공 문구가 보이는 동안 입력을 막고 잠시 후 게임 조작
+    SubmissionFeedback = NSLOCTEXT("MagicPattern", "Success", "Pattern solved!");
+    bSubmissionPending = true;
+    InvalidateLayoutAndVolatility();
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().SetTimer(
+            SuccessCloseTimer, this, &UMagicPatternWidget::CloseBoard, 1.0f, false);
     }
     else
     {
-        EnteredNodes.Reset();
+        CloseBoard();
     }
 }

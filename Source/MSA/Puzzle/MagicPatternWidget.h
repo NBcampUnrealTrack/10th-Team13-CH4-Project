@@ -68,4 +68,8 @@ private:
     const FVector2D& To);
 
   bool bSubmissionPending = false;
+
+  //결과 문구를 표시하고 성공하면 잠시 뒤 판을 닫기
+  FText SubmissionFeedback;
+  FTimerHandle SuccessCloseTimer;
 };
