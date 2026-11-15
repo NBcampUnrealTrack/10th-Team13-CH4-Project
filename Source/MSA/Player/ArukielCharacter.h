@@ -221,6 +221,10 @@ private:
 	void StopLightMagic();
 
 	void CheckLightMagicHit();
+
+	//클라이언트의 적중 요청을 서버에서 검사
+	UFUNCTION(Server, Reliable)
+	void ServerChargeTutorialEmitter(ALightEmitter* Emitter);
 	TWeakObjectPtr<AActor> PreviousLightHitActor;
 
 	//발사기 참조
