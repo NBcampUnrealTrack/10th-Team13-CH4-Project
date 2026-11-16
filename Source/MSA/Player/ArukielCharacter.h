@@ -17,6 +17,7 @@ class APickupItem;
 
 //빛 발사기 조작 클래스 전방 선언
 class ALightEmitter;
+class UTutorialPuzzleWidget;
 //거울 조작 
 class ALightMirror;
 //수정구슬
@@ -225,6 +226,22 @@ private:
 	//클라이언트의 적중 요청을 서버에서 검사
 	UFUNCTION(Server, Reliable)
 	void ServerChargeTutorialEmitter(ALightEmitter* Emitter);
+
+	friend class UTutorialPuzzleWidget;
+
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitTutorialSymbol(ALightEmitter* Emitter, FName Symbol);
+
+	UFUNCTION(Client, Reliable)
+	void ClientOpenTutorialPuzzle(ALightEmitter* Emitter);
+
+	UFUNCTION(Client, Reliable)
+	void ClientReceiveTutorialResult(ALightEmitter* Emitter, bool bCorrect);
+
+	TWeakObjectPtr<ALightEmitter> ServerTutorialEmitter;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTutorialPuzzleWidget> TutorialPuzzleWidget;
 	TWeakObjectPtr<AActor> PreviousLightHitActor;
 
 	//발사기 참조

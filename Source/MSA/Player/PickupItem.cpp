@@ -67,6 +67,7 @@ bool APickupItem::TryPickup(AArukielCharacter* Character)
         *ItemID.ToString()
     );
 
+    OnPickedUp.Broadcast();
     Destroy();
 
     return true;

@@ -1,0 +1,87 @@
+#include "PuzzleRewardDrawer.h"
+
+#include "../Player/PickupItem.h"
+#include "Components/SceneComponent.h"
+#include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
+
+APuzzleRewardDrawer::APuzzleRewardDrawer()
+{
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("RewardSpawn")));
+	bReplicates = true;
+	bAlwaysRelevant = true;
+}
+
+void APuzzleRewardDrawer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(APuzzleRewardDrawer, bOpen);
+}
+
+void APuzzleRewardDrawer::OpenReward()
+{
+	if (!HasAuthority() || bRewardSpawned || !IsValid(Drawer) || !RewardClass)
+	{
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	APickupItem* Reward = GetWorld()->SpawnActor<APickupItem>(RewardClass, GetActorTransform(), SpawnParams);
+	if (!IsValid(Reward))
+	{
+		return;
+	}
+
+	//렌즈 BP마다 피벗이 달라 실제 메시 경계를 기준으로 열린 서랍에 배치
+	FVector DrawerCenter, DrawerExtent;
+	Drawer->GetActorBounds(false, DrawerCenter, DrawerExtent);
+	FVector LensCenter, LensExtent;
+	Reward->GetActorBounds(false, LensCenter, LensExtent);
+	const FVector OpenDirection = OpenOffset.GetSafeNormal2D();
+	const double OpenTravel = OpenOffset.Size2D();
+	const double LensDepth = 2.0 * FVector::DotProduct(LensExtent, OpenDirection.GetAbs());
+	if (OpenTravel > UE_SMALL_NUMBER && LensDepth > UE_SMALL_NUMBER)
+	{
+		const double FitScale = FMath::Min(1.0, OpenTravel * 0.65 / LensDepth);
+		Reward->SetActorScale3D(Reward->GetActorScale3D() * FitScale);
+		Reward->GetActorBounds(false, LensCenter, LensExtent);
+
+		//본체 밖으로 드러나는 서랍 구간의 중앙에 렌즈가 오도록 맞추기
+		const double DrawerHalfDepth = FVector::DotProduct(DrawerExtent, OpenDirection.GetAbs());
+		const double HandleInset = FMath::Min(2.0, OpenTravel * 0.15);
+		FVector DisplayCenter = DrawerCenter +
+			OpenDirection * (DrawerHalfDepth + OpenTravel * 0.5 - HandleInset);
+		DisplayCenter.Z = DrawerCenter.Z - DrawerExtent.Z + 2.0 + LensExtent.Z;
+		Reward->SetActorLocation(Reward->GetActorLocation() + DisplayCenter - LensCenter);
+	}
+
+	//획득에 성공했을 때만 닫고, 이미 생성한 렌즈는 다시 생성 X
+	Reward->OnPickedUp.AddUObject(this, &APuzzleRewardDrawer::CloseAfterPickup);
+	bRewardSpawned = true;
+	bOpen = true;
+	OnRep_Open();
+	ForceNetUpdate();
+}
+
+void APuzzleRewardDrawer::CloseAfterPickup()
+{
+	bOpen = false;
+	OnRep_Open();
+	ForceNetUpdate();
+}
+
+void APuzzleRewardDrawer::OnRep_Open()
+{
+	if (!IsValid(Drawer) || bDrawerMoved == bOpen)
+	{
+		return;
+	}
+
+	if (bOpen)
+	{
+		ClosedLocation = Drawer->GetActorLocation();
+	}
+	Drawer->SetActorLocation(bOpen ? ClosedLocation + OpenOffset : ClosedLocation);
+	bDrawerMoved = bOpen;
+}

@@ -19,6 +19,8 @@ public:
     // 서버에서 호출하는 아이템 획득 함수
     bool TryPickup(AArukielCharacter* Character);
 
+    FSimpleMulticastDelegate OnPickedUp;
+
 protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Pickup")
     TObjectPtr<UStaticMeshComponent> ItemMesh;

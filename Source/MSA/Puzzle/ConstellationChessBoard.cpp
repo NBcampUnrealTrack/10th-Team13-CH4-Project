@@ -1,4 +1,5 @@
 #include "ConstellationChessBoard.h"
+#include "PuzzleRewardDrawer.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -239,6 +240,10 @@ bool AConstellationChessBoard::TryMove(EPlayerWorld PlayerWorld, const FIntPoint
 		if (IsSolved())
 		{
 			UE_LOG(LogTemp, Log, TEXT("Puzzle solved!"));
+			if (IsValid(RewardDrawer))
+			{
+				RewardDrawer->OpenReward();
+			}
 
 			// StarLens 자동 지급 제거
 			// 아이템은 E키로 직접 획득
