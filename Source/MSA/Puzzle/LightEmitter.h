@@ -8,6 +8,8 @@ class UArrowComponent;
 class USceneComponent;
 class UStaticMeshComponent;
 class ALightReceiver;
+class APickupItem;
+class APuzzleRewardDrawer;
 class AReflectionPuzzleGate;
 
 UCLASS()
@@ -36,6 +38,7 @@ public:
 	//튜토리얼 성공 이벤트에서 서버의 회전 잠금을 해제
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Light|Tutorial")
 	void UnlockTutorialAim();
+	bool SubmitTutorialSymbol(FName Symbol);
 
 	bool CanControlAim() const { return !bUseTutorialCharge || bTutorialAimUnlocked || bFinalPuzzleManaged; } // final mode ignores M1 aim lock
 	void ChargeFromLightMagic();
@@ -123,8 +126,33 @@ private:
 	UPROPERTY(Replicated)
 	bool bTutorialBeamActive = false;
 
-	UPROPERTY(Replicated)
+	//문양과 실제 서랍을 레벨의 현실 영사기에 지정
+	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
+	FName TutorialAnswer = TEXT("Fox");
+
+	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
+	TObjectPtr<AActor> TutorialDrawer;
+
+	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
+	TObjectPtr<APuzzleRewardDrawer> TutorialRewardDrawer;
+
+	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
+	FVector TutorialDrawerOpenOffset = FVector(0.0, 30.0, 0.0);
+
+	//서랍이 열릴 때 서버가 생성할 보상과 닫힌 상태에서의 배치 기준
+	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
+	TSubclassOf<APickupItem> TutorialRewardClass;
+
+	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
+	TObjectPtr<AActor> TutorialRewardMarker;
+
+	UPROPERTY(ReplicatedUsing = OnRep_TutorialAimUnlocked)
 	bool bTutorialAimUnlocked = false;
+
+	UFUNCTION()
+	void OnRep_TutorialAimUnlocked();
+
+	bool bTutorialDrawerOpened = false;
 
 	FTimerHandle TutorialBeamTimer;
 	void StopTutorialBeam();

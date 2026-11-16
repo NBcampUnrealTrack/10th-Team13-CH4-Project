@@ -7,6 +7,7 @@
 class UCameraComponent;
 class USceneComponent;
 class AMagicPatternBoard;
+class APuzzleRewardDrawer;
 
 USTRUCT(BlueprintType)
 struct FConstellationPattern
@@ -140,6 +141,19 @@ protected:
 	//맵에 배치된 수정구슬에서 열어줄 판 지정
 	UPROPERTY(EditInstanceOnly, Category = "Constellation|Magic Pattern")
 	TObjectPtr<AMagicPatternBoard> LinkedPatternBoard;
+
+	//수정구슬을 맞췄을 때 열리는 하단 서랍
+	UPROPERTY(EditInstanceOnly, Category = "Constellation|Reward")
+	TObjectPtr<AActor> SolvedDrawer;
+
+	UPROPERTY(EditInstanceOnly, Category = "Constellation|Reward")
+	TObjectPtr<APuzzleRewardDrawer> RewardDrawer;
+
+	UPROPERTY(EditInstanceOnly, Category = "Constellation|Reward")
+	FVector SolvedDrawerOpenOffset = FVector(0.0, 30.0, 0.0);
+
+	bool bSolvedDrawerOpened = false;
+	void OpenSolvedDrawer();
 
 private:
   //문양 데이터에서 실제 별의 월드 위치를 계산

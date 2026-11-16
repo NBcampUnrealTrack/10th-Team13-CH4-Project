@@ -19,6 +19,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(
 		TArray<FLifetimeProperty>& OutLifetimeProps
 	) const override;
+	virtual void CopyProperties(APlayerState* PlayerState) override;
 	
 private:
 	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "Player|World", meta = (AllowPrivateAccess = "true"))

@@ -86,3 +86,21 @@ void AMSAPlayerController::ConfirmMirrorForTest()
 {
     ConfirmWorldRole(EPlayerWorld::Mirror);
 }
+
+void AMSAPlayerController::PreClientTravel(
+    const FString& PendingURL,
+    ETravelType TravelType,
+    bool bIsSeamlessTravel
+)
+{
+    if (IsLocalController())
+    {
+        OnBeforeMapTravel();
+    }
+
+    Super::PreClientTravel(
+        PendingURL,
+        TravelType,
+        bIsSeamlessTravel
+    );
+}

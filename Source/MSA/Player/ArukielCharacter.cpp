@@ -22,6 +22,7 @@
 #include "../MSAPlayerState.h"
 
 #include "../Puzzle/LightEmitter.h"
+#include "../Puzzle/TutorialPuzzleWidget.h"
 #include "../Puzzle/LightMirror.h"
 #include "../Puzzle/ConstellationGlobe.h"
 #include "../Puzzle/MagicPatternBoard.h"
@@ -1106,7 +1107,14 @@ void AArukielCharacter::ServerBeginEmitterControl_Implementation(
 		return;
 	}
 
-	if (!Emitter->CanControlAim() || Emitter->CanInteractWithLens(Hit))
+	if (!Emitter->CanControlAim())
+	{
+		ServerTutorialEmitter = Emitter;
+		ClientOpenTutorialPuzzle(Emitter);
+		return;
+	}
+
+	if (Emitter->CanInteractWithLens(Hit))
 	{
 		ClientRejectEmitterControl(Emitter);
 		return;
@@ -1125,6 +1133,53 @@ void AArukielCharacter::ServerBeginEmitterControl_Implementation(
 }
 
 
+
+void AArukielCharacter::ClientOpenTutorialPuzzle_Implementation(ALightEmitter* Emitter)
+{
+	ClientRejectEmitterControl_Implementation(Emitter);
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController() || !IsValid(Emitter))
+	{
+		return;
+	}
+
+	//기존 튜토리얼 UI의 디자인과 버튼을 사용
+	const FSoftClassPath WidgetPath(TEXT("/Game/UI/WBP_TutorialPuzzle.WBP_TutorialPuzzle_C"));
+	if (UClass* WidgetClass = WidgetPath.TryLoadClass<UTutorialPuzzleWidget>())
+	{
+		TutorialPuzzleWidget = CreateWidget<UTutorialPuzzleWidget>(PC, WidgetClass);
+		if (TutorialPuzzleWidget)
+		{
+			TutorialPuzzleWidget->Open(Emitter);
+		}
+	}
+}
+
+void AArukielCharacter::ServerSubmitTutorialSymbol_Implementation(ALightEmitter* Emitter, FName Symbol)
+{
+	const AMSAPlayerState* State = GetPlayerState<AMSAPlayerState>();
+	if (!IsValid(Emitter) || ServerTutorialEmitter.Get() != Emitter || !State ||
+		State->GetPlayerWorld() != EPlayerWorld::Reality ||
+		FVector::DistSquared(GetActorLocation(), Emitter->GetActorLocation()) > FMath::Square(450.f))
+	{
+		return;
+	}
+
+	const bool bCorrect = Emitter->SubmitTutorialSymbol(Symbol) || Emitter->CanControlAim();
+	if (bCorrect)
+	{
+		ServerTutorialEmitter.Reset();
+	}
+	ClientReceiveTutorialResult(Emitter, bCorrect);
+}
+
+void AArukielCharacter::ClientReceiveTutorialResult_Implementation(ALightEmitter* Emitter, bool bCorrect)
+{
+	if (IsValid(Emitter) && IsValid(TutorialPuzzleWidget) && TutorialPuzzleWidget->IsInViewport())
+	{
+		TutorialPuzzleWidget->ShowResult(bCorrect);
+	}
+}
 
 void AArukielCharacter::ServerSetEmitterTurnInput_Implementation(
 	float Value

@@ -1,4 +1,6 @@
 #include "LightEmitter.h"
+#include "PuzzleRewardDrawer.h"
+#include "../Player/PickupItem.h"
 #include "TimerManager.h"
 #include "Components/SphereComponent.h"
 
@@ -306,10 +308,48 @@ void ALightEmitter::StopTutorialBeam()
 
 void ALightEmitter::UnlockTutorialAim()
 {
-	if (HasAuthority() && bUseTutorialCharge)
+	if (HasAuthority() && bUseTutorialCharge && !bTutorialAimUnlocked)
 	{
 		bTutorialAimUnlocked = true;
+		OnRep_TutorialAimUnlocked();
 		ForceNetUpdate();
+
+		if (IsValid(TutorialRewardDrawer))
+		{
+			TutorialRewardDrawer->OpenReward();
+			return;
+		}
+
+		//서버에서만 보상을 생성하고, 획득과 인벤토리 갱신은 기존 PickupItem에서 진행
+		if (bTutorialDrawerOpened && TutorialRewardClass && IsValid(TutorialRewardMarker))
+		{
+			FTransform RewardTransform = TutorialRewardMarker->GetActorTransform();
+			RewardTransform.AddToTranslation(TutorialDrawerOpenOffset);
+			FActorSpawnParameters SpawnParams;
+			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			GetWorld()->SpawnActor<APickupItem>(TutorialRewardClass, RewardTransform, SpawnParams);
+		}
+	}
+}
+
+bool ALightEmitter::SubmitTutorialSymbol(FName Symbol)
+{
+	if (!HasAuthority() || CanControlAim() || Symbol != TutorialAnswer)
+	{
+		return false;
+	}
+
+	UnlockTutorialAim();
+	return true;
+}
+
+void ALightEmitter::OnRep_TutorialAimUnlocked()
+{
+	//복제 또는 같은 정답 이벤트가 반복돼도 서랍을 한 번만 이동
+	if (bTutorialAimUnlocked && !IsValid(TutorialRewardDrawer) && !bTutorialDrawerOpened && IsValid(TutorialDrawer))
+	{
+		TutorialDrawer->AddActorWorldOffset(TutorialDrawerOpenOffset);
+		bTutorialDrawerOpened = true;
 	}
 }
 

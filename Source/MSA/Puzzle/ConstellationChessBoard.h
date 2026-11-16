@@ -6,6 +6,7 @@
 #include "ConstellationChessBoard.generated.h"
 
 class USceneComponent;
+class APuzzleRewardDrawer;
 class UStaticMeshComponent;
 class UCameraComponent;
 class UBoxComponent;
@@ -56,6 +57,11 @@ public:
 
 
 private:
+	//현실 체스판의 경로를 완성했을 때 열리는 보상 서랍
+	UPROPERTY(EditInstanceOnly, Category = "Chess Board|Reward")
+	TObjectPtr<APuzzleRewardDrawer> RewardDrawer;
+
+
 	UPROPERTY(ReplicatedUsing = OnRep_PuzzleState)
 	FConstellationChessState PuzzleState;
 
