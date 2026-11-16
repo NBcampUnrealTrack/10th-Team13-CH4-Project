@@ -192,6 +192,12 @@ void ALightMirror::BeginPlay()
   InitialYawRotation = YawPivot->GetRelativeRotation().Quaternion();
   InitialPitchRotation = MirrorPivot->GetRelativeRotation().Quaternion();
   CurrentYaw = 0.0f;
+
+  //빈 거치대로 시작하는 경우 거울판 숨김(서버·클라이언트 모두 BeginPlay에서 같은 상태)
+  if (!bStartWithMirror)
+  {
+    SetMirrorAttached(false);
+  }
 }
 
 

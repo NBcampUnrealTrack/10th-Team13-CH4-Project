@@ -78,6 +78,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mirror|Control", meta = (ClampMin = "0.0", ClampMax = "90.0"))
 	float MaxDownAngle = 90.0f;
 
+	//끄면 거울판 없이 빈 거치대로 시작(플레이어가 거울 아이템을 끼워야 함)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mirror")
+	bool bStartWithMirror = true;
+
 	//YawPivot을 따라 좌우로 회전
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mirror")
 	TObjectPtr<UStaticMeshComponent> StandMesh;

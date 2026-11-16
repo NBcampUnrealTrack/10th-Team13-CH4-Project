@@ -387,6 +387,9 @@ void ALightEmitter::UpdateBeam()
 
 	const int32 ReflectionLimit = FMath::Max(0, MaxReflections);
 
+	//반사 관문의 정답 경로 검사용: 지금까지 거친 거울
+	TArray<const AActor*, TInlineAllocator<8>> PathMirrors;
+
 	for (int32 Bounce = 0; Bounce <= ReflectionLimit; ++Bounce)
 	{
 		if (RemainingDistance <= KINDA_SMALL_NUMBER)
@@ -428,7 +431,7 @@ void ALightEmitter::UpdateBeam()
 
 		if (IsValid(PuzzleGate))
 		{
-			PuzzleGate->EvaluateHit(Hit);
+			PuzzleGate->EvaluateHit(Hit, PathMirrors);
 		}
 
 		if (ALightReceiver* Receiver = Cast<ALightReceiver>(Hit.GetActor()))
@@ -462,6 +465,7 @@ void ALightEmitter::UpdateBeam()
 			{
 				break;
 			}
+			PathMirrors.Add(Mirror);
 		}
 		else if (Cast<AConstellationGlobe>(Hit.GetActor()))
 		{

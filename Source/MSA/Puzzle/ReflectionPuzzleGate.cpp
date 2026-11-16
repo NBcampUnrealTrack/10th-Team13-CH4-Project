@@ -14,14 +14,36 @@ void AReflectionPuzzleGate::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	DOREPLIFETIME(AReflectionPuzzleGate, bIsOpen);
 }
 
-void AReflectionPuzzleGate::EvaluateHit(const FHitResult& Hit)
+void AReflectionPuzzleGate::EvaluateHit(const FHitResult& Hit, TConstArrayView<const AActor*> PathMirrors)
 {
 	const AActor* HitActor = Hit.GetActor();
 	if (!HasAuthority() || bIsOpen || Hit.bStartPenetrating ||
-		!IsValid(RealityBoard) || !IsValid(MirrorBoard) || RealityBoard == MirrorBoard ||
-		(HitActor != RealityBoard.Get() && HitActor != MirrorBoard.Get()))
+		!IsValid(RealityBoard) || !IsValid(MirrorBoard) || RealityBoard == MirrorBoard)
 	{
 		return;
+	}
+	const bool bHitTarget = IsValid(TargetActor)
+		? HitActor == TargetActor.Get()
+		: (HitActor == RealityBoard.Get() || HitActor == MirrorBoard.Get());
+	if (!bHitTarget)
+	{
+		return;
+	}
+
+	//정답 거울을 정해둔 경우: 거친 거울과 순서가 정확히 같아야 함
+	if (!RequiredMirrors.IsEmpty())
+	{
+		if (PathMirrors.Num() != RequiredMirrors.Num())
+		{
+			return;
+		}
+		for (int32 Index = 0; Index < RequiredMirrors.Num(); ++Index)
+		{
+			if (PathMirrors[Index] != RequiredMirrors[Index].Get())
+			{
+				return;
+			}
+		}
 	}
 
 	bIsOpen = true;
