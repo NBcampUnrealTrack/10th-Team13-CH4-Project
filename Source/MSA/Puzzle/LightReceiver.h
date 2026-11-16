@@ -6,6 +6,7 @@
 
 class USceneComponent;
 class UStaticMeshComponent;
+class ALightEmitter;
 
 UCLASS()
 class MSA_API ALightReceiver : public AActor
@@ -25,6 +26,17 @@ public:
 protected:
   UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Receiver")
   TObjectPtr<USceneComponent> SceneRoot;
+
+  virtual void BeginPlay() override;
+
+  //지정한 현실 영사기의 빛으로만 거울세계 힌트를 표시
+  UPROPERTY(EditInstanceOnly, Category = "Receiver|Tutorial")
+  TObjectPtr<ALightEmitter> TutorialEmitter;
+
+  UPROPERTY(EditInstanceOnly, Category = "Receiver|Tutorial")
+  TObjectPtr<AActor> MirrorHintActor;
+
+  void RefreshMirrorHint();
 
   //빛의 충돌 검사 메시
   UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Receiver")

@@ -33,6 +33,13 @@ public:
 	//플레이어가 상호작용을 시작할 때
 	void BeginControl();
 
+	//튜토리얼 성공 이벤트에서 서버의 회전 잠금을 해제
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Light|Tutorial")
+	void UnlockTutorialAim();
+
+	bool CanControlAim() const { return !bUseTutorialCharge || bTutorialAimUnlocked; }
+	void ChargeFromLightMagic();
+
 	//플레이어가 상호작용을 끝낼 때
 	void EndControl();
 
@@ -108,6 +115,19 @@ protected:
 private:
 	//발사방향 충돌 검사 끝위치 계산
 	void UpdateBeam();
+
+	//튜토리얼에 지정된 영사기만 빛 마법으로 On/Off
+	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
+	bool bUseTutorialCharge = false;
+
+	UPROPERTY(Replicated)
+	bool bTutorialBeamActive = false;
+
+	UPROPERTY(Replicated)
+	bool bTutorialAimUnlocked = false;
+
+	FTimerHandle TutorialBeamTimer;
+	void StopTutorialBeam();
 
 	// 두 세계의 영사기가 있는 레벨에서 상대 영사기를 찾습니다.
 	ALightEmitter* FindPairedEmitter() const;

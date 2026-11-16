@@ -1,4 +1,5 @@
 #include "LightReceiver.h"
+#include "LightEmitter.h"
 
 #include "Components/SceneComponent.h"
 #include "Net/UnrealNetwork.h"
@@ -25,9 +26,23 @@ ALightReceiver::ALightReceiver()
   ReceiverMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 }
 
+void ALightReceiver::BeginPlay()
+{
+    Super::BeginPlay();
+    RefreshMirrorHint();
+}
+
+void ALightReceiver::RefreshMirrorHint()
+{
+    if (IsValid(MirrorHintActor) && MirrorHintActor != this)
+    {
+        MirrorHintActor->SetActorHiddenInGame(!bIsActive);
+    }
+}
+
 void ALightReceiver::SetLightSource(AActor* Source, bool bReceiving)
 {
-    if (!HasAuthority() || !Source)
+    if (!HasAuthority() || !Source || (TutorialEmitter && Source != TutorialEmitter.Get()))
     {
         return;
     }
@@ -71,6 +86,7 @@ void ALightReceiver::SetLightSource(AActor* Source, bool bReceiving)
     );
 
     // 기존 빛 활성화 연출 유지
+    RefreshMirrorHint();
     OnActivationChanged(bIsActive);
 }
 
@@ -93,5 +109,6 @@ void ALightReceiver::OnRep_IsActive()
         bIsActive ? TEXT("Active") : TEXT("Inactive")
     );
 
+    RefreshMirrorHint();
     OnActivationChanged(bIsActive);
 }

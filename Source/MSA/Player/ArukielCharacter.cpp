@@ -783,7 +783,34 @@ void AArukielCharacter::CheckLightMagicHit(){
 		UE_LOG(LogTemp, Warning, TEXT("Light Enter: %s"), *CurrentHitActor->GetName());
 	}
 
+	if (ALightEmitter* Emitter = Cast<ALightEmitter>(CurrentHitActor))
+	{
+		ServerChargeTutorialEmitter(Emitter);
+	}
+
 	PreviousLightHitActor = CurrentHitActor;
+}
+
+void AArukielCharacter::ServerChargeTutorialEmitter_Implementation(ALightEmitter* Emitter)
+{
+	const AMSAPlayerState* State = GetPlayerState<AMSAPlayerState>();
+	if (!IsValid(Emitter) || !LightOrigin || !State ||
+		State->GetPlayerWorld() != EPlayerWorld::Reality)
+	{
+		return;
+	}
+
+	//원래 빛 마법 거리에서 영사기가 첫 충돌 대상일 때만 충전
+	const FVector Start = LightOrigin->GetComponentLocation();
+	const FVector End = Start + GetBaseAimRotation().Vector() * 1000.0f;
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+	FHitResult Hit;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params) &&
+		Hit.GetActor() == Emitter)
+	{
+		Emitter->ChargeFromLightMagic();
+	}
 }
 
 void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
@@ -1076,7 +1103,7 @@ void AArukielCharacter::ServerBeginEmitterControl_Implementation(
 		return;
 	}
 
-	if (Emitter->CanInteractWithLens(Hit))
+	if (!Emitter->CanControlAim() || Emitter->CanInteractWithLens(Hit))
 	{
 		ClientRejectEmitterControl(Emitter);
 		return;

@@ -1,4 +1,5 @@
 #include "LightEmitter.h"
+#include "TimerManager.h"
 #include "Components/SphereComponent.h"
 
 #include "Components/ArrowComponent.h"
@@ -282,11 +283,41 @@ void ALightEmitter::SetTurnInput(float Value)
 		: 0.f;
 }
 
+void ALightEmitter::ChargeFromLightMagic()
+{
+	if (!HasAuthority() || !bUseTutorialCharge || bFinalPuzzleManaged)
+	{
+		return;
+	}
+
+	//마지막 적중부터 다시 5초 진행
+	bTutorialBeamActive = true;
+	GetWorldTimerManager().SetTimer(
+		TutorialBeamTimer, this, &ALightEmitter::StopTutorialBeam, 5.0f, false);
+	ForceNetUpdate();
+}
+
+void ALightEmitter::StopTutorialBeam()
+{
+	bTutorialBeamActive = false;
+	UpdateReceiver(nullptr);
+	ForceNetUpdate();
+}
+
+void ALightEmitter::UnlockTutorialAim()
+{
+	if (HasAuthority() && bUseTutorialCharge)
+	{
+		bTutorialAimUnlocked = true;
+		ForceNetUpdate();
+	}
+}
+
 void ALightEmitter::UpdateBeam()
 {
 	UWorld* World = GetWorld();
 
-	if (!World || !BeamOrigin || (bFinalPuzzleManaged && !bFinalBeamEnabled))
+	if (!World || !BeamOrigin || (bFinalPuzzleManaged ? !bFinalBeamEnabled : (bUseTutorialCharge && !bTutorialBeamActive)))
 	{
 		UpdateReceiver(nullptr);
 		return;
@@ -510,6 +541,8 @@ void ALightEmitter::GetLifetimeReplicatedProps(
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ALightEmitter, bFinalBeamEnabled);
+	DOREPLIFETIME(ALightEmitter, bTutorialBeamActive);
+	DOREPLIFETIME(ALightEmitter, bTutorialAimUnlocked);
 	DOREPLIFETIME(ALightEmitter, CurrentYaw);
 	DOREPLIFETIME(ALightEmitter, AttachedLensMask);
 }
