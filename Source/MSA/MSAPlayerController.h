@@ -21,9 +21,16 @@ public:
 	void RequestSwapRoles();
 	UFUNCTION(BlueprintCallable, Category = "Lobby")
 	void ConfirmWorldRole(EPlayerWorld DesiredWorld);
+	virtual void PreClientTravel(
+		const FString& PendingURL,
+		ETravelType TravelType,
+		bool bIsSeamlessTravel
+	) override;
 
 protected:
 	virtual void SetupInputComponent() override;
+	UFUNCTION(BlueprintImplementableEvent, Category = "Lobby")
+	void OnBeforeMapTravel();
 
 private:
 	UFUNCTION(Server, Reliable)

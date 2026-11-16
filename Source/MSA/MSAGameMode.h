@@ -20,6 +20,7 @@ public:
 	void OnFinalPuzzleComplete();
 private:
 	bool bFinalPuzzleComplete = false;
+	bool bTravelToMainStarted = false;
 public:
 	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
 

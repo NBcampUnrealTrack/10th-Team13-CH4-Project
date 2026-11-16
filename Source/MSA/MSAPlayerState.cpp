@@ -21,3 +21,14 @@ void AMSAPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 
 	DOREPLIFETIME(AMSAPlayerState, PlayerWorld);
 }
+
+void AMSAPlayerState::CopyProperties(APlayerState* PlayerState)
+{
+	Super::CopyProperties(PlayerState);
+
+	if (AMSAPlayerState* NewState =
+		Cast<AMSAPlayerState>(PlayerState))
+	{
+		NewState->PlayerWorld = PlayerWorld;
+	}
+}
