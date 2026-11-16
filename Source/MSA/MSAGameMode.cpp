@@ -5,6 +5,8 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerStart.h"
 #include "MSAPlayerController.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
 
 AMSAGameMode::AMSAGameMode()
@@ -15,15 +17,48 @@ AMSAGameMode::AMSAGameMode()
 
     // 역할과 준비 상태가 정해진 뒤 직접 스폰할 예정
     bStartPlayersAsSpectators = true;
+    bUseSeamlessTravel = true;
 }
 
 void AMSAGameMode::HandleStartingNewPlayer_Implementation(
     APlayerController* NewPlayer
 )
 {
-    if (NewPlayer)
+    if (!NewPlayer)
     {
-        UE_LOG(LogTemp, Log, TEXT("Waiting for world role selection."));
+        return;
+    }
+
+    const FString CurrentMap =
+        UGameplayStatics::GetCurrentLevelName(this, true);
+
+    if (CurrentMap != TEXT("MainLevel"))
+    {
+        UE_LOG(
+            LogTemp,
+            Log,
+            TEXT("Waiting for world role selection.")
+        );
+        return;
+    }
+
+    const AMSAPlayerState* MSAState =
+        NewPlayer->GetPlayerState<AMSAPlayerState>();
+
+    if (!MSAState ||
+        MSAState->GetPlayerWorld() == EPlayerWorld::Unassigned)
+    {
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("Cannot spawn: world role is unassigned.")
+        );
+        return;
+    }
+
+    if (!NewPlayer->GetPawn())
+    {
+        RestartPlayer(NewPlayer);
     }
 }
 
@@ -271,18 +306,27 @@ void AMSAGameMode::TryConfirmWorldRole(
         return;
     }
 
-    // 두 역할의 스폰 지점을 확인한 뒤 두 사람을 스폰한다.
-    AActor* FirstStart = ChoosePlayerStart_Implementation(RequestingPlayer);
-    AActor* SecondStart = ChoosePlayerStart_Implementation(OtherPlayer);
-
-    if (!FirstStart || !SecondStart)
+    if (bTravelToMainStarted || !GetWorld())
     {
-        UE_LOG(LogTemp, Error, TEXT("Cannot start: a role spawn is missing."));
         return;
     }
 
-    RestartPlayerAtPlayerStart(RequestingPlayer, FirstStart);
-    RestartPlayerAtPlayerStart(OtherPlayer, SecondStart);
+    bTravelToMainStarted = true;
+
+    const bool bTravelStarted = GetWorld()->ServerTravel(
+        TEXT("/Game/MainLevel/Maps/MainLevel")
+    );
+
+    if (!bTravelStarted)
+    {
+        bTravelToMainStarted = false;
+
+        UE_LOG(
+            LogTemp,
+            Error,
+            TEXT("Failed to start travel to MainLevel.")
+        );
+    }
 }
 
 bool AMSAGameMode::PlayerCanRestart_Implementation(
