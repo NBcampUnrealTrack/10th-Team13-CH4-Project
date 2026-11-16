@@ -1,4 +1,5 @@
 #include "ConstellationGlobe.h"
+#include "PuzzleRewardDrawer.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
@@ -239,12 +240,17 @@ void AConstellationGlobe::SelectPattern()
   const FConstellationPattern& Pattern = Patterns[Index];
   SelectedPatternId = Pattern.PatternId;
 
+  //별자리의 가로/세로 폭을 기존의 65%로 줄이기
+  constexpr float PatternScale = 0.65f;
+
   for (int32 StarIndex = 0; StarIndex < Pattern.Points.Num(); ++StarIndex)
   {
     const FVector2D& Point = Pattern.Points[StarIndex];
 
     const float Depth = -40.0f + (StarIndex % 5) * 20.0f;
-    StarLayout.Emplace(Depth, Point.X, Point.Y);
+
+    //구슬 안에서 회전할 때도 별이 튀어나오지 않도록 세 축을 줄임
+    StarLayout.Emplace(Depth * PatternScale, Point.X * PatternScale, Point.Y * PatternScale);
   }
 
   for (const FIntPoint& Edge : Pattern.Edges)
@@ -342,6 +348,15 @@ void AConstellationGlobe::UpdateAlignment(float DeltaTime)
 
     // 정답으로 보정하고 회전을 잠근 뒤 성공 처리
     bIsSolved = true;
+    if (IsValid(RewardDrawer))
+    {
+        RewardDrawer->OpenReward();
+    }
+    else
+    {
+        OpenSolvedDrawer();
+    }
+    ForceNetUpdate();
     RotationInput = FVector2D::ZeroVector;
 
     // SunLens 자동 지급 제거
@@ -474,8 +489,19 @@ void AConstellationGlobe::OnRep_CurrentRotation()
     }
 }
 
+void AConstellationGlobe::OpenSolvedDrawer()
+{
+    //서버와 각 클라이언트에서 해결 상태에 따라 한 번만 열기
+    if (bIsSolved && !IsValid(RewardDrawer) && !bSolvedDrawerOpened && IsValid(SolvedDrawer))
+    {
+        SolvedDrawer->AddActorWorldOffset(SolvedDrawerOpenOffset);
+        bSolvedDrawerOpened = true;
+    }
+}
+
 void AConstellationGlobe::OnRep_IsSolved()
 {
+    OpenSolvedDrawer();
     if (bIsSolved)
     {
         UE_LOG(
