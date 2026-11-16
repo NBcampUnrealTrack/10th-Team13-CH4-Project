@@ -40,7 +40,7 @@ public:
 	void UnlockTutorialAim();
 	bool SubmitTutorialSymbol(FName Symbol);
 
-	bool CanControlAim() const { return !bUseTutorialCharge || bTutorialAimUnlocked; }
+	bool CanControlAim() const { return !bUseTutorialCharge || bTutorialAimUnlocked || bFinalPuzzleManaged; } // final mode ignores M1 aim lock
 	void ChargeFromLightMagic();
 
 	//플레이어가 상호작용을 끝낼 때

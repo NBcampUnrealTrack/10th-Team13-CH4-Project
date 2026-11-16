@@ -4,6 +4,10 @@
 #include "../MSAGameMode.h"
 #include "../MSAPlayerState.h"
 #include "../Inventory/InventoryComponent.h"
+#include "../UI/MSAClearWidget.h"
+#include "Blueprint/UserWidget.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 
 #include "FinalCrystalBoard.h"
 #include "LightEmitter.h"
@@ -84,6 +88,18 @@ void AFinalPuzzleController::OnRep_FinalModeActive()
 	if (LensEmitter) LensEmitter->EnterFinalPuzzleMode(false);
 	// 거울 플레이어 빛 마법 입력부
 	if (SourceEmitter) SourceEmitter->FinalLightInput->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	// M1 튜토리얼 수광기가 최종 빛 길을 막지 않게(이 영사기들을 튜토리얼 광원으로 쓰는 수광기만)
+	if (const FObjectProperty* TutorialProp = FindFProperty<FObjectProperty>(ALightReceiver::StaticClass(), TEXT("TutorialEmitter")))
+	{
+		for (TActorIterator<ALightReceiver> It(GetWorld()); It; ++It)
+		{
+			const UObject* Tutorial = TutorialProp->GetObjectPropertyValue_InContainer(*It);
+			if (Tutorial && (Tutorial == SourceEmitter || Tutorial == LensEmitter) && *It != FinalMirror)
+			{
+				It->SetActorEnableCollision(false);
+			}
+		}
+	}
 	ApplyLensVisuals();
 }
 
@@ -119,6 +135,19 @@ void AFinalPuzzleController::RefreshPuzzle()
 			RealityBoard->GetCurrentCell() == Rule->Cell &&
 			(!bUseLinkedLightInput || bLinkedLightPowered) &&
 			RealityBoard->IsReceivingFrom(bUseLinkedLightInput ? LensEmitter.Get() : SourceEmitter.Get());
+		// 색 판정 조건 기록(바뀔 때만): 초록·파랑이 안 뜰 때 어느 조건이 빠졌는지 확인용
+		if (Count == 1 && HasValidBoards())
+		{
+			const FString Line = FString::Printf(TEXT("lens=%d cell=%d need=%d light=%d powered=%d phase=%d match=%d"),
+				static_cast<int32>(SingleLens), RealityBoard->GetCurrentCell(), Rule ? Rule->Cell : -1,
+				RealityBoard->IsReceivingFrom(bUseLinkedLightInput ? LensEmitter.Get() : SourceEmitter.Get()),
+				bLinkedLightPowered, static_cast<int32>(PuzzlePhase), bMatches);
+			if (Line != LastInspectLog)
+			{
+				LastInspectLog = Line;
+				UE_LOG(LogTemp, Log, TEXT("[FinalPuzzle] %s"), *Line);
+			}
+		}
 		if (bMatches)
 		{
 			ObservedColor = Rule->Color;
@@ -142,7 +171,8 @@ void AFinalPuzzleController::RefreshPuzzle()
 		bColorRevealed = bMatches;
 		ForceNetUpdate();
 	}
-	if (bUseLensRules && PuzzlePhase == EFinalPuzzlePhase::FinalAssembly)
+	// 렌즈 3개를 정답 순서로 끼우고 최종 거울에 빛을 보내면 엔딩(색을 다 찾기 전이어도)
+	if (bUseLensRules && !IsPuzzleSolved())
 	{
 		TrySubmitFinalCombination();
 	}
@@ -168,6 +198,12 @@ bool AFinalPuzzleController::TryMoveCrystal(FIntPoint CellDelta)
 	}
 	RefreshPuzzle();
 	return true;
+}
+
+bool AFinalPuzzleController::TryMoveCrystalFromMirror(FIntPoint MirrorCellDelta)
+{
+	return TryMoveCrystal(FIntPoint(bReverseColumns ? -MirrorCellDelta.X : MirrorCellDelta.X,
+		bReverseRows ? -MirrorCellDelta.Y : MirrorCellDelta.Y));
 }
 
 bool AFinalPuzzleController::IsLensType(EFinalLensType Lens)
@@ -282,9 +318,10 @@ bool AFinalPuzzleController::ReceivesFrom(const ALightReceiver* Receiver, const 
 
 bool AFinalPuzzleController::TrySubmitFinalCombination()
 {
-	if (!HasAuthority() || !HasValidConfiguration() || PuzzlePhase != EFinalPuzzlePhase::FinalAssembly ||
+	if (!HasAuthority() || !HasValidConfiguration() || IsPuzzleSolved() ||
 		GFrameCounter <= LastLensChangeFrame || LensSlots != FinalLensOrder ||
 		(bUseLinkedLightInput && !bLinkedLightPowered) || !ReceivesFrom(FinalMirror, LensEmitter)) return false;
+	UE_LOG(LogTemp, Log, TEXT("[FinalPuzzle] solved"));
 	SetPuzzlePhase(EFinalPuzzlePhase::Solved);
 	return true;
 }
@@ -307,12 +344,16 @@ void AFinalPuzzleController::ApplyLensVisuals()
 	if (!bUseLensRules || !IsValid(LensEmitter)) return;
 	TArray<UStaticMeshComponent*> Components;
 	LensEmitter->GetComponents(Components);
+	// 세 칸 모두 1번 칸과 같은 방향(BP의 Lens_03이 반대로 돌아가 있음)
+	const UStaticMeshComponent* const* First = Components.FindByPredicate([](const UStaticMeshComponent* C) { return C->GetFName() == TEXT("Lens_01"); });
+	const FRotator SlotRotation = First ? (*First)->GetRelativeRotation() : FRotator::ZeroRotator;
 	for (int32 Slot = 0; Slot < 3; ++Slot)
 	{
 		const FName Name(*FString::Printf(TEXT("Lens_%02d"), Slot + 1));
 		for (UStaticMeshComponent* Component : Components)
 		{
 			if (Component->GetFName() != Name) continue;
+			if (First) Component->SetRelativeRotation(SlotRotation);
 			const EFinalLensType Lens = GetLensInSlot(Slot);
 			const int32 MeshIndex = static_cast<int32>(Lens) - 1;
 			const bool bVisible = IsLensType(Lens);
@@ -337,6 +378,24 @@ void AFinalPuzzleController::OnRep_Progress()
 			if (AMSAGameMode* Mode = GetWorld()->GetAuthGameMode<AMSAGameMode>()) Mode->CompleteFinalPuzzle(this);
 		}
 		OnPuzzleSolved.Broadcast();
+		ShowClearScreen();
+	}
+}
+
+void AFinalPuzzleController::ShowClearScreen()
+{
+	// 서버·클라이언트 각자 자기 화면(로컬 플레이어)에만 띄움
+	const TSubclassOf<UUserWidget> WidgetClass = ClearWidgetClass ? ClearWidgetClass : TSubclassOf<UUserWidget>(UMSAClearWidget::StaticClass());
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (PC && PC->IsLocalController())
+		{
+			if (UUserWidget* Widget = CreateWidget<UUserWidget>(PC, WidgetClass))
+			{
+				Widget->AddToViewport(100);
+			}
+		}
 	}
 }
 

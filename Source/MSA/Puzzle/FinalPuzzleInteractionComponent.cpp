@@ -131,7 +131,8 @@ bool UFinalPuzzleInteractionComponent::TryInteract(const FHitResult& Hit)
 	{
 		ACharacter* Character = Cast<ACharacter>(GetOwner());
 		APlayerController* PC = Character ? Cast<APlayerController>(Character->GetController()) : nullptr;
-		if (!PC || !IsPlayerWorld(Board == Puzzle->GetRealityBoard()))
+		// 수정구슬은 거울 플레이어가 거울 판에서만 조작
+		if (!PC || Board != Puzzle->GetMirrorBoard() || !IsPlayerWorld(false))
 		{
 			return true;
 		}
@@ -194,7 +195,7 @@ void UFinalPuzzleInteractionComponent::ServerBeginBoardView_Implementation(AFina
 {
 	ServerViewedBoard.Reset();
 	AFinalPuzzleController* Puzzle = FindPuzzle(GetWorld(), Board);
-	if (!Puzzle || !IsPlayerWorld(Board == Puzzle->GetRealityBoard()) || TraceTarget(300.f) != Board)
+	if (!Puzzle || Board != Puzzle->GetMirrorBoard() || !IsPlayerWorld(false) || TraceTarget(300.f) != Board)
 	{
 		ClientRejectBoardView(Board);
 		return;
@@ -212,7 +213,7 @@ void UFinalPuzzleInteractionComponent::ServerMoveBoard_Implementation(FIntPoint 
 	AFinalCrystalBoard* Board = ServerViewedBoard.Get();
 	AFinalPuzzleController* Puzzle = FindPuzzle(GetWorld(), Board);
 	const bool bCardinal = FMath::Abs(ScreenDelta.X) + FMath::Abs(ScreenDelta.Y) == 1;
-	if (!Puzzle || Board != Puzzle->GetRealityBoard() || !IsPlayerWorld(true) || !bCardinal ||
+	if (!Puzzle || Board != Puzzle->GetMirrorBoard() || !IsPlayerWorld(false) || !bCardinal ||
 		FVector::Dist(GetOwner()->GetActorLocation(), Board->GetActorLocation()) > 800.f)
 	{
 		return;
@@ -228,7 +229,7 @@ void UFinalPuzzleInteractionComponent::ServerMoveBoard_Implementation(FIntPoint 
 	const FIntPoint CellDelta = FMath::Abs(ColumnDot) >= FMath::Abs(RowDot)
 		? FIntPoint(ColumnDot > 0.f ? 1 : -1, 0)
 		: FIntPoint(0, RowDot > 0.f ? 1 : -1);
-	Puzzle->TryMoveCrystal(CellDelta);
+	Puzzle->TryMoveCrystalFromMirror(CellDelta);
 }
 
 void UFinalPuzzleInteractionComponent::ClientRejectBoardView_Implementation(AFinalCrystalBoard* Board)
@@ -247,9 +248,9 @@ bool UFinalPuzzleInteractionComponent::HandleBoardInput(const FVector2D& Input)
 		return false;
 	}
 
-	// 거울 판은 보기만, 현실 판만 이동
+	// 거울 판에서만 이동(현실 판은 따라 움직임)
 	const AFinalPuzzleController* Puzzle = FindPuzzle(GetWorld(), Board);
-	if (!Puzzle || Board != Puzzle->GetRealityBoard())
+	if (!Puzzle || Board != Puzzle->GetMirrorBoard())
 	{
 		return true;
 	}

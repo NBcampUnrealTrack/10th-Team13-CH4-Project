@@ -79,6 +79,9 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Final Puzzle|Grid")
 	bool TryMoveCrystal(FIntPoint CellDelta);
 
+	// 거울 판 기준 이동을 현실 판 이동으로 변환(열·행 뒤집기 반영)
+	bool TryMoveCrystalFromMirror(FIntPoint MirrorCellDelta);
+
 	UFUNCTION(BlueprintPure, Category = "Final Puzzle|Grid")
 	int32 GetMirroredCell(int32 RealityCell) const;
 
@@ -114,6 +117,9 @@ public:
 	FFinalPuzzleChanged OnProgressChanged;
 	UPROPERTY(BlueprintAssignable, Category = "Final Puzzle")
 	FFinalPuzzleChanged OnPuzzleSolved;
+	// 풀렸을 때 각 플레이어 화면에 띄울 위젯. 비우면 기본 CLEAR 문구, 엔딩 크레딧 위젯으로 교체 가능
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Final Puzzle|Ending")
+	TSubclassOf<class UUserWidget> ClearWidgetClass;
 
 protected:
 	virtual void BeginPlay() override;
@@ -188,6 +194,8 @@ private:
 	static bool ReceivesFrom(const ALightReceiver* Receiver, const ALightEmitter* Emitter);
 	uint64 LastLensChangeFrame = 0;
 	bool bSolvedEventSent = false;
+	FString LastInspectLog;
+	void ShowClearScreen();
 	UFUNCTION()
 	void OnRep_LensSlots();
 	UFUNCTION()
