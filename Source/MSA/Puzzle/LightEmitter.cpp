@@ -192,7 +192,7 @@ int32 ALightEmitter::FindHitLensSlot(const FHitResult& Hit) const
 
 bool ALightEmitter::CanInteractWithLens(const FHitResult& Hit) const
 {
-	// 렌즈 장착 입력은 보드판에 연결된 영사기에서 받고 상대에는 상태를 표시합니다.
+	//렌즈 장착 입력은 보드판에 연결된 영사기에서 받고 상대에는 상태를 표시
 	return !LensSlots.IsEmpty() && IsValid(ReflectionPuzzleGate) && LensSlots.Num() == LensSlotCount &&
 		(!AreAllLensesAttached() || FindHitLensSlot(Hit) != INDEX_NONE);
 }
@@ -317,7 +317,13 @@ void ALightEmitter::UpdateBeam()
 {
 	UWorld* World = GetWorld();
 
-	if (!World || !BeamOrigin || (bFinalPuzzleManaged ? !bFinalBeamEnabled : (bUseTutorialCharge && !bTutorialBeamActive)))
+	// 거울 영사기는 현실 영사기의 복제된 발사 상태와 같은 시간을 사용
+	const ALightEmitter* TutorialSource = bUseTutorialCharge ? this : PairedEmitter.Get();
+	const bool bTutorialBeam = !bFinalPuzzleManaged && TutorialSource &&
+		TutorialSource->bUseTutorialCharge && !TutorialSource->bFinalPuzzleManaged;
+	const bool bBeamDisabled = bFinalPuzzleManaged ? !bFinalBeamEnabled
+		: bTutorialBeam && !TutorialSource->bTutorialBeamActive;
+	if (!World || !BeamOrigin || bBeamDisabled)
 	{
 		UpdateReceiver(nullptr);
 		return;
@@ -363,7 +369,7 @@ void ALightEmitter::UpdateBeam()
 		const FVector BeamEnd = bHit ? Hit.ImpactPoint : End;
 
 		//디버그 표시를 꺼도 경로 계산 가능
-		if (bDrawDebug)
+		if (bDrawDebug || (bTutorialBeam && TutorialSource != this))
 		{
 			DrawDebugLine(World, Start, BeamEnd, FColor::Red, false, -1.f, 0, 2.f);
 

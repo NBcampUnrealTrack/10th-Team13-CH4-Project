@@ -802,7 +802,7 @@ void AArukielCharacter::ServerChargeTutorialEmitter_Implementation(ALightEmitter
 
 	//원래 빛 마법 거리에서 영사기가 첫 충돌 대상일 때만 충전
 	const FVector Start = LightOrigin->GetComponentLocation();
-	const FVector End = Start + GetBaseAimRotation().Vector() * 1000.0f;
+	const FVector End = Start + LightOrigin->GetForwardVector() * 1000.0f;
 	FCollisionQueryParams Params;
 	Params.AddIgnoredActor(this);
 	FHitResult Hit;
@@ -810,7 +810,10 @@ void AArukielCharacter::ServerChargeTutorialEmitter_Implementation(ALightEmitter
 		Hit.GetActor() == Emitter)
 	{
 		Emitter->ChargeFromLightMagic();
+		return;
 	}
+	UE_LOG(LogTemp, Log, TEXT("M1 light magic: server trace hit %s, expected %s"),
+		*GetNameSafe(Hit.GetActor()), *GetNameSafe(Emitter));
 }
 
 void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
