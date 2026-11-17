@@ -1,0 +1,11 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "1.0",
+  "FriendlyName": "MSA Room Benchmark",
+  "CanContainContent": false,
+  "EnabledByDefault": true,
+  "Modules": [
+    { "Name": "MSARoomBench", "Type": "Runtime", "LoadingPhase": "PostEngineInit" }
+  ]
+}

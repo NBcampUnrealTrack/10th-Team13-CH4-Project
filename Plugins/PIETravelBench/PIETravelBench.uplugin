@@ -1,0 +1,6 @@
+{
+  "FileVersion": 3,
+  "FriendlyName": "PIE Travel Benchmark",
+  "EnabledByDefault": true,
+  "Modules": [{"Name": "PIETravelBench", "Type": "Editor", "LoadingPhase": "Default"}]
+}

@@ -76,6 +76,14 @@ private:
 	TObjectPtr<UStaticMeshComponent> SurfaceMesh;
 
 	FIntPoint RTSize = FIntPoint::ZeroValue;
+	bool bBenchmarkAdaptiveCapture = false;
+	bool bBenchmarkCaptureDiagnostics = false;
+	float BenchmarkCaptureHz = 30.f;
+	float BenchmarkCaptureScaleCap = 0.375f;
+	double NextAutomaticCaptureTime = 0.0;
+	double LastCaptureReportTime = 0.0;
+	uint64 CaptureCount = 0;
+	uint64 LastReportedCaptureCount = 0;
 
 	void EnsureRenderTargetSize(const FIntPoint& ViewportSize);
 };

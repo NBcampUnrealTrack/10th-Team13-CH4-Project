@@ -6,9 +6,13 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/Engine.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetRenderingLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UObject/Package.h"
 
 AMSARenderTargetMirror::AMSARenderTargetMirror()
 {
@@ -36,7 +40,29 @@ void AMSARenderTargetMirror::BeginPlay()
 		SetActorTickEnabled(false);
 		return;
 	}
+	const TCHAR* CommandLine = FCommandLine::Get();
+	const bool bBenchmarkRenderer = FParse::Param(CommandLine, TEXT("MSARoomBenchMeasure"));
+	const FString WorldPackage = GetWorld()->GetPackage()->GetName();
+	const FString NormalizedMap = UWorld::RemovePIEPrefix(WorldPackage);
+	const bool bPresentation = !bBenchmarkRenderer && FParse::Param(CommandLine, TEXT("MSACombinedPresentation"))
+		&& NormalizedMap == TEXT("/Game/MainLevel/Maps/MainLevel_DecorStream_AB");
+	bBenchmarkAdaptiveCapture = bPresentation || (bBenchmarkRenderer && FParse::Param(CommandLine, TEXT("MSARoomBenchAdaptiveMirror")));
+	bBenchmarkCaptureDiagnostics = bBenchmarkRenderer && FParse::Param(CommandLine, TEXT("MSARoomBenchFinalMirrorView"));
+	if (bBenchmarkAdaptiveCapture)
+	{
+		FParse::Value(CommandLine, TEXT("MSARoomBenchMirrorHz="), BenchmarkCaptureHz);
+		FParse::Value(CommandLine, TEXT("MSARoomBenchMirrorScaleCap="), BenchmarkCaptureScaleCap);
+		BenchmarkCaptureHz = FMath::Clamp(BenchmarkCaptureHz, 1.f, 120.f);
+		BenchmarkCaptureScaleCap = FMath::Clamp(BenchmarkCaptureScaleCap, 0.25f, 1.f);
+	}
 	SetupMirror();
+	if (bBenchmarkCaptureDiagnostics || bPresentation)
+	{
+		UE_LOG(LogTemp, Display, TEXT("MIRROR_BENCH setup actor=%s adaptive=%d cap_hz=%.3f scale_cap=%.3f authored_scale=%.3f target=%dx%d surface=%s world=%s normalized_map=%s"),
+			*GetPathName(), int32(bBenchmarkAdaptiveCapture), bBenchmarkAdaptiveCapture ? BenchmarkCaptureHz : 0.f,
+			bBenchmarkAdaptiveCapture ? BenchmarkCaptureScaleCap : ResolutionScale, ResolutionScale,
+			RTSize.X, RTSize.Y, *GetNameSafe(SurfaceActor), *WorldPackage, *NormalizedMap);
+	}
 }
 
 void AMSARenderTargetMirror::SetupMirror()
@@ -90,8 +116,19 @@ void AMSARenderTargetMirror::SetViewportSize(int32 Width, int32 Height)
 
 void AMSARenderTargetMirror::EnsureRenderTargetSize(const FIntPoint& ViewportSize)
 {
-	const FIntPoint Want(FMath::Max(64, FMath::RoundToInt(ViewportSize.X * ResolutionScale)),
-	                     FMath::Max(64, FMath::RoundToInt(ViewportSize.Y * ResolutionScale)));
+	float Scale = ResolutionScale;
+	if (bBenchmarkAdaptiveCapture)
+	{
+		Scale = FMath::Min(Scale, BenchmarkCaptureScaleCap);
+		const int32 ShortEdge = FMath::Min(ViewportSize.X, ViewportSize.Y);
+		if (ShortEdge > 0 && ShortEdge * Scale < 64.f)
+		{
+			// Use the same scaling on both axes when satisfying the legacy 64px floor.
+			Scale = FMath::Min(1.f, 64.f / ShortEdge);
+		}
+	}
+	const FIntPoint Want(FMath::Max(64, FMath::RoundToInt(ViewportSize.X * Scale)),
+	                     FMath::Max(64, FMath::RoundToInt(ViewportSize.Y * Scale)));
 	if (RenderTarget && Want == RTSize)
 	{
 		return;
@@ -121,21 +158,36 @@ void AMSARenderTargetMirror::Tick(float DeltaSeconds)
 		return;
 	}
 	const FVector ViewLoc = Cam->GetCameraLocation();
-	// 안 보이거나 멀면 건너뜀
-	if (!SurfaceMesh->WasRecentlyRendered(0.2f) || FVector::Dist(ViewLoc, GetActorLocation()) > MaxCaptureDistance)
+	const double Distance = FVector::Dist(ViewLoc, GetActorLocation());
+	const bool bInRangeAndVisible = Distance <= MaxCaptureDistance && SurfaceMesh->WasRecentlyRendered(0.2f);
+	const bool bInFront = FVector::DotProduct(ViewLoc - GetActorLocation(), GetActorForwardVector()) > 0.0;
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	if (bBenchmarkCaptureDiagnostics && Now - LastCaptureReportTime >= 5.0)
+	{
+		UE_LOG(LogTemp, Display, TEXT("MIRROR_BENCH sample actor=%s adaptive=%d captures=%llu interval_captures=%llu seconds=%.3f target=%dx%d distance_cm=%.2f in_range_visible=%d in_front=%d"),
+			*GetPathName(), int32(bBenchmarkAdaptiveCapture), CaptureCount, CaptureCount - LastReportedCaptureCount,
+			Now - LastCaptureReportTime, RTSize.X, RTSize.Y, Distance, int32(bInRangeAndVisible), int32(bInFront));
+		LastCaptureReportTime = Now;
+		LastReportedCaptureCount = CaptureCount;
+	}
+	if (!bInRangeAndVisible || (bBenchmarkAdaptiveCapture && (!bInFront || Now < NextAutomaticCaptureTime)))
 	{
 		return;
 	}
-	if (GEngine && GEngine->GameViewport)
+	if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
 	{
 		FVector2D Size;
-		GEngine->GameViewport->GetViewportSize(Size);
+		Viewport->GetViewportSize(Size);
 		if (Size.X > 0 && Size.Y > 0)
 		{
 			EnsureRenderTargetSize(FIntPoint(FMath::RoundToInt(Size.X), FMath::RoundToInt(Size.Y)));
 		}
 	}
 	CaptureFromView(ViewLoc, Cam->GetCameraRotation(), Cam->GetFOVAngle());
+	if (bBenchmarkAdaptiveCapture)
+	{
+		NextAutomaticCaptureTime = Now + 1.0 / BenchmarkCaptureHz;
+	}
 }
 
 void AMSARenderTargetMirror::CaptureFromView(FVector ViewLocation, FRotator ViewRotation, float FOVDegrees)
@@ -159,4 +211,8 @@ void AMSARenderTargetMirror::CaptureFromView(FVector ViewLocation, FRotator View
 	Capture->ClipPlaneBase = P;
 	Capture->ClipPlaneNormal = N;
 	Capture->CaptureScene();
+	if (bBenchmarkCaptureDiagnostics)
+	{
+		++CaptureCount;
+	}
 }
