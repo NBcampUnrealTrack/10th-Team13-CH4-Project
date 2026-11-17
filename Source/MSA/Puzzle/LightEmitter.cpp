@@ -1,5 +1,6 @@
 #include "LightEmitter.h"
 #include "FinalPuzzleController.h"
+#include "ProjectorBeamVFXComponent.h"
 #include "PuzzleRewardDrawer.h"
 #include "../Player/PickupItem.h"
 #include "TimerManager.h"
@@ -387,6 +388,8 @@ void ALightEmitter::OnRep_TutorialAimUnlocked()
 void ALightEmitter::UpdateBeam()
 {
 	UWorld* World = GetWorld();
+	UProjectorBeamVFXComponent* BeamVFX = World && World->GetNetMode() != NM_DedicatedServer
+		? FindComponentByClass<UProjectorBeamVFXComponent>() : nullptr;
 
 	// 거울 영사기는 현실 영사기의 복제된 발사 상태와 같은 시간을 사용
 	const ALightEmitter* TutorialSource = bUseTutorialCharge ? this : PairedEmitter.Get();
@@ -400,6 +403,10 @@ void ALightEmitter::UpdateBeam()
 		: !bM4BeamPowered && bTutorialBeam && !TutorialSource->bTutorialBeamActive;
 	if (!World || !BeamOrigin || bBeamDisabled)
 	{
+		if (BeamVFX)
+		{
+			BeamVFX->SetBeamPath({});
+		}
 		UpdateReceiver(nullptr);
 		return;
 	}
@@ -413,6 +420,11 @@ void ALightEmitter::UpdateBeam()
 	//발사기 시작
 	FVector Start = BeamOrigin->GetComponentLocation();
 	FVector Direction = BeamOrigin->GetForwardVector();
+	TArray<FVector, TInlineAllocator<10>> BeamPath;
+	if (BeamVFX)
+	{
+		BeamPath.Add(Start);
+	}
 
 	//전체 길이가 MaxDistance 넘지 않게
 	float RemainingDistance = FMath::Max(0.f, MaxDistance);
@@ -436,18 +448,34 @@ void ALightEmitter::UpdateBeam()
 
 		FHitResult Hit;
 
-		const bool bHit = World->LineTraceSingleByChannel(
+		bool bHit = World->LineTraceSingleByChannel(
 			Hit,
 			Start,
 			End,
 			ECC_Visibility,
 			QueryParams);
+		if (Bounce == 0 && bHit && Hit.Distance <= KINDA_SMALL_NUMBER)
+		{
+			const AActor* Housing = Hit.GetActor();
+			static const FName ProjectorAssemblyTag(TEXT("M1_Projector"));
+			if (Housing && Housing->GetAttachParentActor() == this && Housing->ActorHasTag(ProjectorAssemblyTag))
+			{
+				// The fixed lens housing can enclose the beam origin. Only the outgoing trace skips it.
+				FCollisionQueryParams OutletParams(QueryParams);
+				OutletParams.AddIgnoredActor(Housing);
+				bHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, OutletParams);
+			}
+		}
 
 		//충돌 했다면 표면에서 멈추고 아니면 최대거리까지 표시
 		const FVector BeamEnd = bHit ? Hit.ImpactPoint : End;
+		if (BeamVFX)
+		{
+			BeamPath.Add(BeamEnd);
+		}
 
 		//디버그 표시를 꺼도 경로 계산 가능
-		if (bDrawDebug || bM4BeamPowered || (bTutorialBeam && TutorialSource != this))
+		if (!BeamVFX && (bDrawDebug || bM4BeamPowered || (bTutorialBeam && TutorialSource != this)))
 		{
 			DrawDebugLine(World, Start, BeamEnd, FColor::Red, false, -1.f, 0, 2.f);
 
@@ -544,6 +572,10 @@ void ALightEmitter::UpdateBeam()
 		RemainingDistance -= Offset;
 	}
 	
+	if (BeamVFX)
+	{
+		BeamVFX->SetBeamPath(BeamPath);
+	}
 	UpdateReceiver(CurrentReceiver);
 }
 
