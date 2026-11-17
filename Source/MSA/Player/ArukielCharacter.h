@@ -56,6 +56,14 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Inspect")
 	void OnInspectEnded();
 
+	// 튜토리얼 퍼즐 시작 시 UI에 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Tutorial")
+	void OnTutorialPuzzleStarted();
+
+	// 튜토리얼 퍼즐 종료 시 UI에 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Tutorial")
+	void OnTutorialPuzzleEnded();
+
 	// 상호작용 안내 UI 표시 상태 변경
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Interaction")
 	void OnInteractionPromptChanged(bool bShow, const FText& PromptText);
