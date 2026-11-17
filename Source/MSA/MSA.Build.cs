@@ -13,7 +13,7 @@ public class MSA : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] {  });
 
         //UMG 위젯 입력, Slate 점과 연결선 그리는데 사용
-        PrivateDependencyModuleNames.AddRange(new string[] { "UMG", "Slate", "SlateCore" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "UMG", "Slate", "SlateCore", "RHI", "RenderCore" });
 
         // Uncomment if you are using Slate UI
         // PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

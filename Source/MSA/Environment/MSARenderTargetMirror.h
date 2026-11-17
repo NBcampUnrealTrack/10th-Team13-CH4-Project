@@ -9,6 +9,7 @@ class UTextureRenderTarget2D;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
+class AFinalCrystalBoard;
 
 // 렌더 타겟 평면 거울. 면 = 액터 위치, 법선 = 액터 +X. 로컬 전용(복제 안 함).
 // r.AllowGlobalClipPlane=True 필요.
@@ -47,6 +48,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mirror")
 	TObjectPtr<UMaterialInterface> MirrorMaterial;
 
+	// Optional baked room reflection. Using this material disables the live capture.
+	UPROPERTY(EditInstanceOnly, Category = "Mirror|Surface Reflection")
+	TObjectPtr<UMaterialInterface> SurfaceReflectionMaterial;
+
+	// Source of the replicated crystal cell and reveal color for the baked reflection.
+	UPROPERTY(EditInstanceOnly, Category = "Mirror|Surface Reflection")
+	TObjectPtr<AFinalCrystalBoard> SurfaceReflectionBoard;
+
 	// 촬영에서 뺄 액터
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mirror")
 	TArray<TObjectPtr<AActor>> CaptureHiddenActors;
@@ -76,6 +85,17 @@ private:
 	TObjectPtr<UStaticMeshComponent> SurfaceMesh;
 
 	FIntPoint RTSize = FIntPoint::ZeroValue;
+	bool bBenchmarkAdaptiveCapture = false;
+	bool bBenchmarkCaptureDiagnostics = false;
+	float BenchmarkCaptureHz = 30.f;
+	float BenchmarkCaptureScaleCap = 0.375f;
+	double NextAutomaticCaptureTime = 0.0;
+	double LastCaptureReportTime = 0.0;
+	uint64 CaptureCount = 0;
+	uint64 LastReportedCaptureCount = 0;
+	int32 ReflectedCrystalCell = INDEX_NONE;
+	FLinearColor ReflectedCrystalColor = FLinearColor::Transparent;
 
 	void EnsureRenderTargetSize(const FIntPoint& ViewportSize);
+	void UpdateSurfaceReflection();
 };

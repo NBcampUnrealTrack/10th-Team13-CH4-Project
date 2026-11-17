@@ -8,6 +8,11 @@
 #include "GameFramework/PlayerController.h"
 #include "OnlineSessionSettings.h"
 
+namespace
+{
+    const FName LobbyMap(TEXT("/Game/TestLevelFinal/L_Lobby"));
+}
+
 void UMSAFriendsGameInstance::Init()
 {
     bAutoJoinSessionOnAcceptedUserInviteReceived = false;
@@ -189,7 +194,7 @@ void UMSAFriendsGameInstance::HandleCreateSessionComplete(
 
     UGameplayStatics::OpenLevel(
         this,
-        FName(TEXT("/Game/TestLevelFinal/TestLevelFinal")),
+        LobbyMap,
         true,
         TEXT("listen")
     );
@@ -515,7 +520,7 @@ void UMSAFriendsGameInstance::ReturnToTestMap()
 
     UGameplayStatics::OpenLevel(
         this,
-        FName(TEXT("/Game/TestLevelFinal/TestLevelFinal")),
+        LobbyMap,
         true,
         TEXT("")
     );
