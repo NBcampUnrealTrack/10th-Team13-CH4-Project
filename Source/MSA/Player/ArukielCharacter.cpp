@@ -264,10 +264,9 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 	}
 
 	//거울 조작하는 동안 좌우 회전 입력 전달
-	if (ALightMirror* Mirror = ControlledMirror.Get())
+	if (ControlledMirror.IsValid())
 	{
-		Mirror->SetTurnInput(Input.X);
-		Mirror->SetUpInput(Input.Y);
+		SendMirrorInput(Input);
 
 		return;
 	}
@@ -551,38 +550,10 @@ void AArukielCharacter::Interact() {
 		// 2. 거울인지 확인
 		if (ALightMirror* Mirror = Cast<ALightMirror>(HitActor))
 		{
-			const UPrimitiveComponent* HitComponent = HitResult.GetComponent();
-
-			// 거울판을 눌렀을 때 → 인벤토리에 보관
-			if (Mirror->IsMirrorSurface(HitComponent))
+			if (Mirror->IsStand(HitResult.GetComponent()) || Mirror->IsMirrorSurface(HitResult.GetComponent()))
 			{
-				ServerInteractWithMirror(Mirror, false);
-				return;
+				ServerInteractWithMirror(Mirror);
 			}
-
-			// 받침대를 눌렀을 때
-			if (Mirror->IsStand(HitComponent))
-			{
-				// 거울판이 없으면 → 인벤토리에서 꺼내 장착
-				if (!Mirror->IsMirrorAttached())
-				{
-					ServerInteractWithMirror(Mirror, true);
-					return;
-				}
-
-				// 거울판이 있으면 → 기존 회전 조작
-				ControlledMirror = Mirror;
-
-				GetCharacterMovement()->StopMovementImmediately();
-				ConsumeMovementInputVector();
-
-				Mirror->BeginControl();
-
-				UE_LOG(LogTemp, Warning,
-					TEXT("Mirror control started: %s"),
-					*GetNameSafe(Mirror));
-			}
-
 			return;
 		}
 
@@ -825,10 +796,9 @@ void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
 		SendEmitterTurnInput(0.f);
 	}
 
-	if (ALightMirror* Mirror = ControlledMirror.Get())
+	if (ControlledMirror.IsValid())
 	{
-		Mirror->SetTurnInput(0.f);
-		Mirror->SetUpInput(0.f);
+		SendMirrorInput(FVector2D::ZeroVector);
 	}
 
 	if (AConstellationGlobe* Globe = ControlledGlobe.Get())
@@ -897,14 +867,58 @@ void AArukielCharacter::StopInspect()
 
 void AArukielCharacter::StopMirrorControl()
 {
-	//거울이 존재한다면 조작 종료
-	if (ALightMirror* Mirror = ControlledMirror.Get())
+	if (HasAuthority())
 	{
-		Mirror->EndControl();
+		ServerEndMirrorControl_Implementation();
+	}
+	else if (IsLocallyControlled() && ControlledMirror.IsValid())
+	{
+		ServerEndMirrorControl();
 	}
 
-	//이동 입력이 캐릭터 이동으로 처리되도록 참조를 비우기
 	ControlledMirror.Reset();
+	LastSentMirrorInput = FVector2D::ZeroVector;
+}
+
+void AArukielCharacter::ClientBeginMirrorControl_Implementation(ALightMirror* Mirror)
+{
+	if (!IsValid(Mirror) || bIsInspecting || bIsControllingGlobe ||
+		bIsControllingChessBoard || ControlledEmitter.IsValid() || FinalPuzzleInteraction->IsViewingBoard())
+	{
+		ServerEndMirrorControl();
+		return;
+	}
+
+	ControlledMirror = Mirror;
+	LastSentMirrorInput = FVector2D::ZeroVector;
+	GetCharacterMovement()->StopMovementImmediately();
+	ConsumeMovementInputVector();
+}
+
+void AArukielCharacter::SendMirrorInput(const FVector2D& Input)
+{
+	if (!LastSentMirrorInput.Equals(Input))
+	{
+		LastSentMirrorInput = Input;
+		ServerSetMirrorInput(Input);
+	}
+}
+
+void AArukielCharacter::ServerSetMirrorInput_Implementation(const FVector2D& Input)
+{
+	if (ALightMirror* Mirror = ServerControlledMirror.Get())
+	{
+		Mirror->SetRotationInput(this, Input);
+	}
+}
+
+void AArukielCharacter::ServerEndMirrorControl_Implementation()
+{
+	if (ALightMirror* Mirror = ServerControlledMirror.Get())
+	{
+		Mirror->EndControl(this);
+	}
+	ServerControlledMirror.Reset();
 }
 
 void AArukielCharacter::StopGlobeControl()
@@ -1592,77 +1606,55 @@ void AArukielCharacter::ClientOpenBookshelfInput_Implementation(
 	OnBookshelfOpened(Puzzle, EPlayerWorld::Mirror);
 }
 
-void AArukielCharacter::ServerInteractWithMirror_Implementation(
-	ALightMirror* Mirror,
-	bool bAttach)
+void AArukielCharacter::ServerInteractWithMirror_Implementation(ALightMirror* Mirror)
 {
-	// 서버에서만 실행
-	if (!HasAuthority() || !IsValid(Mirror))
+	if (!IsValid(Mirror) || !Controller || !FirstPersonCamera || ServerControlledMirror.IsValid())
 	{
 		return;
 	}
 
-	// 상호작용 거리 확인
-	constexpr float MaxInteractDistance = 350.0f;
+	const FVector Start = FirstPersonCamera->GetComponentLocation();
+	const FVector End = Start + GetBaseAimRotation().Vector() * 300.0f;
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
 
-	const float DistanceSquared = FVector::DistSquared(
-		GetActorLocation(),
-		Mirror->GetActorLocation()
-	);
-
-	if (DistanceSquared > FMath::Square(MaxInteractDistance))
+	FHitResult Hit;
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params) ||
+		Hit.GetActor() != Mirror)
 	{
 		return;
 	}
 
-	// 인벤토리 컴포넌트 찾기
-	UInventoryComponent* Inventory =
-		FindComponentByClass<UInventoryComponent>();
-
-	if (!IsValid(Inventory))
-	{
-		return;
-	}
-
+	UInventoryComponent* Inventory = FindComponentByClass<UInventoryComponent>();
 	const FName MirrorItemID(TEXT("Mirror"));
 
-	// 거울판 장착
-	if (bAttach)
+	if (Mirror->IsMirrorSurface(Hit.GetComponent()))
 	{
-		// 이미 장착된 거울이면 종료
-		if (Mirror->IsMirrorAttached())
-		{
-			return;
-		}
-
-		// 인벤토리에서 거울 제거 성공 시에만 장착
-		if (Inventory->RemoveItem(MirrorItemID))
-		{
-			Mirror->SetMirrorAttached(true);
-
-			UE_LOG(LogTemp, Log,
-				TEXT("Mirror attached: %s"),
-				*GetNameSafe(Mirror));
-		}
-	}
-	// 거울판 분리
-	else
-	{
-		// 이미 분리된 거울이면 종료
-		if (!Mirror->IsMirrorAttached())
-		{
-			return;
-		}
-
-		// 인벤토리에 거울 추가 성공 시에만 분리
-		if (Inventory->AddItem(MirrorItemID))
+		if (!Mirror->IsControlled() && Inventory && Inventory->AddItem(MirrorItemID))
 		{
 			Mirror->SetMirrorAttached(false);
-
-			UE_LOG(LogTemp, Log,
-				TEXT("Mirror detached: %s"),
-				*GetNameSafe(Mirror));
 		}
+		return;
+	}
+
+	if (!Mirror->IsStand(Hit.GetComponent()))
+	{
+		return;
+	}
+
+	if (!Mirror->IsMirrorAttached())
+	{
+		if (Inventory && Inventory->RemoveItem(MirrorItemID))
+		{
+			Mirror->SetMirrorAttached(true);
+		}
+		return;
+	}
+
+	if (Mirror->BeginControl(this))
+	{
+		ServerControlledMirror = Mirror;
+		ClientBeginMirrorControl(Mirror);
 	}
 }
 

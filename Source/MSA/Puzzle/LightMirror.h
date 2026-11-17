@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "LightMirror.generated.h"
 
+class APawn;
 class USceneComponent;
 class UStaticMeshComponent;
 
@@ -25,19 +26,12 @@ public:
 		FVector& OutDirection) const;
 
 	virtual void Tick(float DeltaTime) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	//거울 조작을 시작할때
-	void BeginControl();
-
-	//거울 조작을 종료할때
-	void EndControl();
-
-	//좌우 입력을 전달 (-1은 왼쪽, 1은 오른쪽)
-	void SetTurnInput(float Value);
-
-	//상하 입력전달 (-1은 하, 1은 상)
-	void SetUpInput(float value);
-
+	bool BeginControl(APawn* Player);
+	void EndControl(const APawn* Player);
+	void SetRotationInput(const APawn* Player, const FVector2D& Input);
+	bool IsControlled() const { return ControllingPawn.IsValid(); }
 	//실제로 맞은 부분이 거울인지, 받침대인지 확인
 	bool IsMirrorSurface(const UPrimitiveComponent* Component) const;
 	bool IsStand(const UPrimitiveComponent* Component) const;
@@ -56,7 +50,7 @@ protected:
 	TObjectPtr<UStaticMeshComponent> MirrorMesh;
 
 	//맵에 배치된 초기 회전 저장
-	virtual void BeginPlay() override;
+	virtual void PostInitializeComponents() override;
 
 	//초당 회전 각도
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mirror|Control", meta = (ClampMin = "0.0"))
@@ -95,7 +89,7 @@ protected:
 	TObjectPtr<USceneComponent> YawPivot;
 private:
 	//조작 여부
-	bool bIsControlled = false;
+	TWeakObjectPtr<APawn> ControllingPawn;
 
 	//좌우 입력 값
 	float TurnInput = 0.0f;
@@ -103,16 +97,22 @@ private:
 	//상하 입력 값
 	float UpInput = 0.0f;
 
-	float CurrentYaw = 0.0f;
+	UPROPERTY(ReplicatedUsing = OnRep_Rotation)
+	FVector2D RotationAngles = FVector2D::ZeroVector;
 
-	float CurrentPitch = 0.0f;
+	UFUNCTION()
+	void OnRep_Rotation();
 
 	//에디터에서 배치한 두 축의 초기 상대 회전을 각각 보존
 	FQuat InitialYawRotation = FQuat::Identity;
 	FQuat InitialPitchRotation = FQuat::Identity;
 
 	//처음은 거울 장착 (임시)
+	UPROPERTY(ReplicatedUsing = OnRep_MirrorAttached)
 	bool bMirrorAttached = true;
+
+	UFUNCTION()
+	void OnRep_MirrorAttached();
 
 
 };
