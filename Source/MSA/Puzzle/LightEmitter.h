@@ -11,6 +11,7 @@ class ALightReceiver;
 class APickupItem;
 class APuzzleRewardDrawer;
 class AReflectionPuzzleGate;
+class AFinalPuzzleController;
 
 UCLASS()
 class MSA_API ALightEmitter : public AActor
@@ -25,6 +26,7 @@ public:
 	//장착할 빈 슬롯 또는 떼어낼 렌즈가 있는지 확인
 	bool CanInteractWithLens(const FHitResult& Hit) const;
 	void InteractWithLens(const FHitResult& Hit);
+	void SetSharedLensPuzzle(AFinalPuzzleController* Puzzle);
 
 	UFUNCTION(BlueprintPure, Category = "Light|Lens")
 	bool IsLensAttached(int32 SlotIndex) const;
@@ -160,6 +162,7 @@ private:
 	// 두 세계의 영사기가 있는 레벨에서 상대 영사기를 찾습니다.
 	ALightEmitter* FindPairedEmitter() const;
 	TWeakObjectPtr<ALightEmitter> PairedEmitter;
+	TWeakObjectPtr<AFinalPuzzleController> SharedLensPuzzle;
 
 	//BP에 배치된 렌즈 메시 세 개를 슬롯으로 사용
 	UPROPERTY(Transient)

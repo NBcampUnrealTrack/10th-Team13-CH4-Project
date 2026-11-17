@@ -34,6 +34,8 @@ public:
     ) const;
 
 protected:
+    virtual void ApplySolvedState() {}
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
     TObjectPtr<USceneComponent> SceneRoot;
 

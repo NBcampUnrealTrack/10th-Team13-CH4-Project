@@ -1,10 +1,13 @@
 #include "LightMirror.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "GameFramework/Pawn.h"
+#include "Net/UnrealNetwork.h"
 
 ALightMirror::ALightMirror()
 {
 	PrimaryActorTick.bCanEverTick = true;
+  bReplicates = true;
 
   SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
   SetRootComponent(SceneRoot);
@@ -81,74 +84,62 @@ bool ALightMirror::CalculateReflection(const FVector& IncomingDirection, const F
 void ALightMirror::Tick(float DeltaTime)
 {
   Super::Tick(DeltaTime);
-
-  if (!bIsControlled || (FMath::IsNearlyZero(TurnInput) && FMath::IsNearlyZero(UpInput)))
+  if (!HasAuthority() || !bMirrorAttached || !IsControlled())
   {
     return;
   }
 
-  //일정한 속도로 회전 (좌우)
-  const float YawDelta = TurnInput * RotationSpeed * DeltaTime;
+  const FVector2D NextAngles(
+    FMath::Clamp(RotationAngles.X + TurnInput * RotationSpeed * DeltaTime, -MaxLeftAngle, MaxRightAngle),
+    FMath::Clamp(RotationAngles.Y + UpInput * RotationSpeed * DeltaTime, -MaxDownAngle, MaxUpAngle));
+  if (NextAngles == RotationAngles)
+  {
+    return;
+  }
 
-  //일정한 속도로 회전 (상하)
-  const float PitchDelta = UpInput * RotationSpeed * DeltaTime;
+  RotationAngles = NextAngles;
+  OnRep_Rotation();
+}
 
-  //좌우 회전 범위를 제한
-  CurrentYaw = FMath::Clamp(
-    CurrentYaw + YawDelta,
-    -MaxLeftAngle,
-    MaxRightAngle
-  );
-
-  //상화 회전 범위를 제한
-  CurrentPitch = FMath::Clamp(
-    CurrentPitch + PitchDelta,
-    -MaxDownAngle,
-    MaxUpAngle
-  );
-
-  //A/D는 아래쪽 로컬 Z축을 중심으로 거치대 회전
-  const FQuat LocalYaw =
-    FRotator(0.0f, CurrentYaw, 0.0f).Quaternion();
-
-  //W/S는 양옆 핀을 잇는 로컬 Y축을 중심으로 판을회전
-  const FQuat LocalPitch =
-    FRotator(CurrentPitch, 0.0f, 0.0f).Quaternion();
+void ALightMirror::OnRep_Rotation()
+{
+  const FQuat LocalYaw = FRotator(0.0f, RotationAngles.X, 0.0f).Quaternion();
+  const FQuat LocalPitch = FRotator(RotationAngles.Y, 0.0f, 0.0f).Quaternion();
 
   YawPivot->SetRelativeRotation(InitialYawRotation * LocalYaw);
   MirrorPivot->SetRelativeRotation(InitialPitchRotation * LocalPitch);
-
-  //키를 누르는 동안 매 프레임 찍힘 확인
-  UE_LOG(LogTemp, Warning, TEXT("Mirror X=%.2f Y=%.2f | Yaw=%.2f Pitch=%.2f"),
-    TurnInput, UpInput,
-    YawPivot->GetRelativeRotation().Yaw,
-    MirrorPivot->GetRelativeRotation().Pitch);
 }
 
-void ALightMirror::BeginControl()
+bool ALightMirror::BeginControl(APawn* Player)
 {
+  if (!HasAuthority() || !IsValid(Player) || !bMirrorAttached || IsControlled())
+  {
+    return false;
+  }
+
+  ControllingPawn = Player;
   TurnInput = 0.0f;
   UpInput = 0.0f;
-  bIsControlled = true;
+  return true;
 }
 
-void ALightMirror::EndControl()
+void ALightMirror::EndControl(const APawn* Player)
 {
-  TurnInput = 0.0f;
-  UpInput = 0.0f;
-  bIsControlled = false;
+  if (ControllingPawn.Get() == Player)
+  {
+    ControllingPawn.Reset();
+    TurnInput = 0.0f;
+    UpInput = 0.0f;
+  }
 }
 
-void ALightMirror::SetTurnInput(float Value)
+void ALightMirror::SetRotationInput(const APawn* Player, const FVector2D& Input)
 {
-  //조작 중에만 -1부터 1 사이의 입력값 저장
-  TurnInput = bIsControlled ? FMath::Clamp(Value, -1.0f, 1.0f) : 0.0f;
-}
-
-void ALightMirror::SetUpInput(float Value)
-{
-  //조작 중에만 -1부터 1사이의 입력값 저장
-  UpInput = bIsControlled ? FMath::Clamp(Value, -1.0f, 1.0f) : 0.0f;
+  if (ControllingPawn.Get() == Player && FMath::IsFinite(Input.X) && FMath::IsFinite(Input.Y))
+  {
+    TurnInput = FMath::Clamp(Input.X, -1.0, 1.0);
+    UpInput = FMath::Clamp(Input.Y, -1.0, 1.0);
+  }
 }
 
 bool ALightMirror::IsMirrorSurface(const UPrimitiveComponent* Component) const
@@ -163,42 +154,42 @@ bool ALightMirror::IsStand(const UPrimitiveComponent* Component) const
 
 void ALightMirror::SetMirrorAttached(bool bAttached)
 {
-  if (bMirrorAttached == bAttached)
+  if (!HasAuthority() || bMirrorAttached == bAttached)
   {
     return;
   }
 
   bMirrorAttached = bAttached;
+  OnRep_MirrorAttached();
+  ForceNetUpdate();
+}
 
-  //분리 시 남은 회전 입력값 지우기
-  if (!bMirrorAttached)
-  {
-    EndControl();
-  }
-
+void ALightMirror::OnRep_MirrorAttached()
+{
   MirrorMesh->SetVisibility(bMirrorAttached);
   MirrorMesh->SetCollisionEnabled(
-    bMirrorAttached
-    ? ECollisionEnabled::QueryOnly
-    : ECollisionEnabled::NoCollision
-  );
+    bMirrorAttached ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 }
 
-void ALightMirror::BeginPlay()
+void ALightMirror::PostInitializeComponents()
 {
-  Super::BeginPlay();
+  Super::PostInitializeComponents();
 
-  //축의 초기 방향 기록
   InitialYawRotation = YawPivot->GetRelativeRotation().Quaternion();
   InitialPitchRotation = MirrorPivot->GetRelativeRotation().Quaternion();
-  CurrentYaw = 0.0f;
 
-  //빈 거치대로 시작하는 경우 거울판 숨김(서버·클라이언트 모두 BeginPlay에서 같은 상태)
-  if (!bStartWithMirror)
+  if (HasAuthority())
   {
-    SetMirrorAttached(false);
+    bMirrorAttached = bStartWithMirror;
   }
+
+  OnRep_MirrorAttached();
+  OnRep_Rotation();
 }
 
-
-
+void ALightMirror::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+  Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+  DOREPLIFETIME(ALightMirror, bMirrorAttached);
+  DOREPLIFETIME(ALightMirror, RotationAngles);
+}

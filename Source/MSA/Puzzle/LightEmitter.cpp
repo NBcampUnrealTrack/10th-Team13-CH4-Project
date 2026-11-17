@@ -1,4 +1,5 @@
 #include "LightEmitter.h"
+#include "FinalPuzzleController.h"
 #include "PuzzleRewardDrawer.h"
 #include "../Player/PickupItem.h"
 #include "TimerManager.h"
@@ -128,8 +129,30 @@ void ALightEmitter::BeginPlay()
 	OnRep_AttachedLensMask();
 }
 
+void ALightEmitter::SetSharedLensPuzzle(AFinalPuzzleController* Puzzle)
+{
+	SharedLensPuzzle = Puzzle;
+	if (Puzzle && Puzzle->GetSourceEmitter() == this)
+	{
+		const ALightEmitter* RealityEmitter = Puzzle->GetLensEmitter();
+		if (BeamOrigin && IsValid(RealityEmitter) && RealityEmitter->BeamOrigin)
+		{
+			// 거울 쪽 광선이 고정 렌즈 거치대 밖에서 시작하도록 현실 쪽 발사구 위치를 복사
+			BeamOrigin->SetRelativeLocation(RealityEmitter->BeamOrigin->GetRelativeLocation());
+		}
+	}
+	AttachedLensMask = 0;
+	OnRep_AttachedLensMask();
+}
+
 bool ALightEmitter::AreAllLensesAttached() const
 {
+	// 거울 쪽 M4 보드 판정은 현실 영사기에 꽂힌 렌즈 수를 확인
+	if (const AFinalPuzzleController* Puzzle = SharedLensPuzzle.Get())
+	{
+		return Puzzle->HasAllLensesInstalled();
+	}
+
 	const uint8 FullLensMask = (1 << LensSlots.Num()) - 1;
 	return !LensSlots.IsEmpty() && AttachedLensMask == FullLensMask;
 }
@@ -195,7 +218,7 @@ int32 ALightEmitter::FindHitLensSlot(const FHitResult& Hit) const
 bool ALightEmitter::CanInteractWithLens(const FHitResult& Hit) const
 {
 	//렌즈 장착 입력은 보드판에 연결된 영사기에서 받고 상대에는 상태를 표시
-	return !LensSlots.IsEmpty() && IsValid(ReflectionPuzzleGate) && LensSlots.Num() == LensSlotCount &&
+	return !SharedLensPuzzle.IsValid() && !LensSlots.IsEmpty() && IsValid(ReflectionPuzzleGate) && LensSlots.Num() == LensSlotCount &&
 		(!AreAllLensesAttached() || FindHitLensSlot(Hit) != INDEX_NONE);
 }
 
@@ -239,6 +262,14 @@ void ALightEmitter::InteractWithLens(const FHitResult& Hit)
 
 void ALightEmitter::OnRep_AttachedLensMask()
 {
+	if (const AFinalPuzzleController* Puzzle = SharedLensPuzzle.Get())
+	{
+		if (Puzzle->GetLensEmitter() == this)
+		{
+			return;
+		}
+	}
+
 	for (int32 Slot = 0; Slot < LensSlots.Num(); ++Slot)
 	{
 		UStaticMeshComponent* Lens = LensSlots[Slot];
@@ -361,8 +392,12 @@ void ALightEmitter::UpdateBeam()
 	const ALightEmitter* TutorialSource = bUseTutorialCharge ? this : PairedEmitter.Get();
 	const bool bTutorialBeam = !bFinalPuzzleManaged && TutorialSource &&
 		TutorialSource->bUseTutorialCharge && !TutorialSource->bFinalPuzzleManaged;
+	const AFinalPuzzleController* LensPuzzle = SharedLensPuzzle.Get();
+	// M4에서는 렌즈 3개가 꽂힌 동안 튜토리얼 충전 시간과 관계없이 발사함.
+	const bool bM4BeamPowered = !bFinalPuzzleManaged && LensPuzzle &&
+		IsValid(LensPuzzle->ActivationGate) && LensPuzzle->HasAllLensesInstalled();
 	const bool bBeamDisabled = bFinalPuzzleManaged ? !bFinalBeamEnabled
-		: bTutorialBeam && !TutorialSource->bTutorialBeamActive;
+		: !bM4BeamPowered && bTutorialBeam && !TutorialSource->bTutorialBeamActive;
 	if (!World || !BeamOrigin || bBeamDisabled)
 	{
 		UpdateReceiver(nullptr);
@@ -412,7 +447,7 @@ void ALightEmitter::UpdateBeam()
 		const FVector BeamEnd = bHit ? Hit.ImpactPoint : End;
 
 		//디버그 표시를 꺼도 경로 계산 가능
-		if (bDrawDebug || (bTutorialBeam && TutorialSource != this))
+		if (bDrawDebug || bM4BeamPowered || (bTutorialBeam && TutorialSource != this))
 		{
 			DrawDebugLine(World, Start, BeamEnd, FColor::Red, false, -1.f, 0, 2.f);
 
