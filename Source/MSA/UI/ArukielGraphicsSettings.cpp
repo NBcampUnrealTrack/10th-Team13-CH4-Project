@@ -25,7 +25,7 @@ constexpr TCHAR SettingsSection[] = TEXT("Arukiel.Graphics");
 constexpr TCHAR AAModeKey[] = TEXT("AntiAliasingMode");
 constexpr TCHAR FogQualityKey[] = TEXT("FogQuality");
 constexpr TCHAR HardwareRTKey[] = TEXT("bHardwareRayTracing");
-constexpr int32 HighQuality = 2;
+constexpr int32 HardwareRTMinimumQuality = 2;
 constexpr int32 CinematicQuality = 4;
 
 constexpr int32 FQualityLevels::* QualityFields[] = {
@@ -151,7 +151,7 @@ void ClampForHardwareRT(FQualityLevels& Quality)
 {
     for (auto Field : QualityFields)
     {
-        Quality.*Field = FMath::Max(Quality.*Field, HighQuality);
+        Quality.*Field = FMath::Max(Quality.*Field, HardwareRTMinimumQuality);
     }
 }
 } // namespace
@@ -251,7 +251,7 @@ bool UArukielGraphicsSettings::ApplySettings(const FArukielGraphicsSettings& Req
     }
 
     FQualityLevels Quality = Requested.Quality;
-    const bool bRaisedQuality = Requested.bHardwareRayTracing && Quality.GetMinQualityLevel() < HighQuality;
+    const bool bRaisedQuality = Requested.bHardwareRayTracing && Quality.GetMinQualityLevel() < HardwareRTMinimumQuality;
     if (Requested.bHardwareRayTracing)
     {
         ClampForHardwareRT(Quality);
@@ -310,7 +310,7 @@ void UArukielGraphicsSettings::OnWorldBeginPlay(UWorld& InWorld)
         }
         bHardwareRT = bHardwareRT && IsHardwareRayTracingSupported();
         FQualityLevels Quality = Scalability::GetQualityLevels();
-        if (bHardwareRT && Quality.GetMinQualityLevel() < HighQuality)
+        if (bHardwareRT && Quality.GetMinQualityLevel() < HardwareRTMinimumQuality)
         {
             ClampForHardwareRT(Quality);
             Scalability::SetQualityLevels(Quality);

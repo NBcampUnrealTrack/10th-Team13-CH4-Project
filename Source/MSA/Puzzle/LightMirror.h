@@ -5,6 +5,7 @@
 #include "LightMirror.generated.h"
 
 class APawn;
+class UBoxComponent;
 class USceneComponent;
 class UStaticMeshComponent;
 
@@ -88,6 +89,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mirror")
 	TObjectPtr<USceneComponent> YawPivot;
 private:
+	UPROPERTY(VisibleAnywhere, Category = "Mirror|Collision")
+	TObjectPtr<UBoxComponent> StandPawnCollision;
+
 	//조작 여부
 	TWeakObjectPtr<APawn> ControllingPawn;
 

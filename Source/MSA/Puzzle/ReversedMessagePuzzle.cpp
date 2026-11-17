@@ -1,4 +1,5 @@
 #include "ReversedMessagePuzzle.h"
+#include "PuzzleRewardDrawer.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
@@ -99,7 +100,14 @@ void AReversedMessagePuzzle::OnRep_IsSolved()
 {
     if (bIsSolved)
     {
-        ApplySolvedState();
-        OnDrawerOpened();
+        if (RewardDrawer)
+        {
+            if (HasAuthority()) RewardDrawer->OpenReward();
+        }
+        else
+        {
+            ApplySolvedState();
+            OnDrawerOpened();
+        }
     }
 }

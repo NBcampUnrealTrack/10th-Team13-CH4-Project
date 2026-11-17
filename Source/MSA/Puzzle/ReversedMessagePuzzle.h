@@ -6,6 +6,7 @@
 
 class UBoxComponent;
 class USceneComponent;
+class APuzzleRewardDrawer;
 
 UCLASS()
 class MSA_API AReversedMessagePuzzle : public AActor
@@ -23,6 +24,7 @@ public:
     bool IsSolved() const { return bIsSolved; }
 
     // 서버에서 정답을 검사할 함수
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Reversed Puzzle")
     bool SubmitAnswer(const FString& Input);
 
     bool IsRealityComponent(
@@ -34,6 +36,9 @@ public:
     ) const;
 
 protected:
+    UPROPERTY(EditInstanceOnly, Category = "Puzzle|Reward")
+    TObjectPtr<APuzzleRewardDrawer> RewardDrawer;
+
     virtual void ApplySolvedState() {}
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly)

@@ -7,6 +7,7 @@ class UPrimitiveComponent;
 #include "ArrowBookshelfPuzzle.generated.h"
 
 class USceneComponent;
+class APuzzleRewardDrawer;
 class UBoxComponent;
 
 // 책에 표시하거나 플레이어가 입력할 화살표
@@ -32,6 +33,7 @@ public:
     ) const override;
 
     // 서버에서 입력한 화살표 순서를 검사
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Bookshelf Puzzle")
     bool SubmitSequence(const TArray<EBookshelfArrow>& Input);
 
     UFUNCTION(BlueprintPure, Category = "Bookshelf Puzzle")
@@ -57,6 +59,9 @@ public:
         const UPrimitiveComponent* Component
     ) const;
 protected:
+    UPROPERTY(EditInstanceOnly, Category = "Puzzle|Reward")
+    TObjectPtr<APuzzleRewardDrawer> RewardDrawer;
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly,
         Category = "Bookshelf Puzzle")
     TObjectPtr<USceneComponent> SceneRoot;

@@ -38,12 +38,20 @@ public:
 	EPlayerWorld GetBoardWorld() const;
 
 	//수정구슬을 맞춘 뒤 서버에서 해당 문양의 경로를 시작
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Chess Board")
 	void ActivatePattern(FName PatternId);
+
+	UFUNCTION(BlueprintPure, Category = "Chess Board")
+	FName GetActivePatternId() const;
+
+	UFUNCTION(BlueprintPure, Category = "Chess Board")
+	static TArray<FIntPoint> GetAnswerCells(FName PatternId);
 
 	UFUNCTION(BlueprintPure, Category = "Chess Board")
 	bool IsSolved() const;
 
 	//플레이어 화면 기준으로 한칸 이동 X: 행 Y: 열
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Chess Board")
 	bool TryMove(EPlayerWorld PlayerWorld, const FIntPoint& ViewDelta);
 
 	//현실판 기준 칸 반환
