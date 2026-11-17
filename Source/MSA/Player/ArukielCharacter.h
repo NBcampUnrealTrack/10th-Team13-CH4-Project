@@ -68,6 +68,10 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Interaction")
 	void OnInteractionPromptChanged(bool bShow, const FText& PromptText);
 
+	// 조준점 상호작용 가능 여부 변경
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Crosshair")
+	void OnCrosshairInteractableChanged(bool bCanInteract);
+
 	// 일시정지 메뉴 입력 시 블루프린트에 알림
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|UI")
 	void OnPauseMenuRequested();
