@@ -68,6 +68,10 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Interaction")
 	void OnInteractionPromptChanged(bool bShow, const FText& PromptText);
 
+	// 조준점 상호작용 가능 여부 변경
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Crosshair")
+	void OnCrosshairInteractableChanged(bool bCanInteract);
+
 	// 일시정지 메뉴 입력 시 블루프린트에 알림
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|UI")
 	void OnPauseMenuRequested();
@@ -334,13 +338,26 @@ private:
 
 private:
 	TWeakObjectPtr<ALightMirror> ControlledMirror;
+	TWeakObjectPtr<ALightMirror> ServerControlledMirror;
+	FVector2D LastSentMirrorInput = FVector2D::ZeroVector;
+
+	void SendMirrorInput(const FVector2D& Input);
+
+	UFUNCTION(Client, Reliable)
+	void ClientBeginMirrorControl(ALightMirror* Mirror);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetMirrorInput(const FVector2D& Input);
+
+	UFUNCTION(Server, Reliable)
+	void ServerEndMirrorControl();
 
 	//거울 조작 종료, 참조를 해제
 	void StopMirrorControl();
 
 	// 서버에서 거울판 분리 및 장착 처리
 	UFUNCTION(Server, Reliable)
-	void ServerInteractWithMirror(ALightMirror* Mirror, bool bAttach);
+	void ServerInteractWithMirror(ALightMirror* Mirror);
 
 	TWeakObjectPtr<AConstellationGlobe> ControlledGlobe;
 

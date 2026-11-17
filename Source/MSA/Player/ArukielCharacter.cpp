@@ -29,7 +29,7 @@
 #include "../Puzzle/MagicPatternWidget.h"
 #include "../Puzzle/ConstellationChessBoard.h"
 #include "../Puzzle/ArrowBookshelfPuzzle.h"
-#include "../Puzzle/ReversedMessagePuzzle.h"
+#include "../Puzzle/ReversedMirrorMessagePuzzle.h"
 
 #include "MSA/Puzzle/LightMirror.h"
 #include "MSA/Inventory/InventoryComponent.h"
@@ -238,7 +238,7 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 		return;
 	}
 
-	if (bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingBoard())
+	if (bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingBoard() || FinalPuzzleInteraction->IsViewingLens())
 	{
 		return;
 	}
@@ -264,10 +264,9 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 	}
 
 	//거울 조작하는 동안 좌우 회전 입력 전달
-	if (ALightMirror* Mirror = ControlledMirror.Get())
+	if (ControlledMirror.IsValid())
 	{
-		Mirror->SetTurnInput(Input.X);
-		Mirror->SetUpInput(Input.Y);
+		SendMirrorInput(Input);
 
 		return;
 	}
@@ -282,7 +281,9 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 void AArukielCharacter::MoveChessPiece(const FInputActionValue& Value)
 {
 	// 최종 퍼즐 격자판 탑뷰 이동
-	if (IsLocallyControlled() && FinalPuzzleInteraction->HandleBoardInput(Value.Get<FVector2D>()))
+	if (IsLocallyControlled() &&
+		(FinalPuzzleInteraction->HandleLensSelection(Value.Get<FVector2D>()) ||
+		 FinalPuzzleInteraction->HandleBoardInput(Value.Get<FVector2D>())))
 	{
 		return;
 	}
@@ -386,7 +387,7 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 		return;
 	}
 
-	if (bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingBoard())
+	if (bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingBoard() || FinalPuzzleInteraction->IsViewingLens())
 	{
 		return;
 	}
@@ -413,6 +414,12 @@ void AArukielCharacter::Interact() {
 	}
 
 	//최종 퍼즐 탑뷰 종료
+	if (FinalPuzzleInteraction->IsViewingLens())
+	{
+		FinalPuzzleInteraction->UseSelectedLensSlot();
+		return;
+	}
+
 	if (FinalPuzzleInteraction->IsViewingBoard())
 	{
 		FinalPuzzleInteraction->EndBoardView();
@@ -479,19 +486,18 @@ void AArukielCharacter::Interact() {
 		Params
 	);
 
-	// 7. 디버그 선 표시
-	DrawDebugLine(
-		GetWorld(),
-		Start,
-		End,
-		bHit ? FColor::Green : FColor::Red,
-		false,
-		2.0f,
-		0,
-		2.0f
-	);
-
 	// 8. 감지된 액터 확인
+	if (!bHit)
+	{
+		HitResult.TraceStart = Start;
+		HitResult.TraceEnd = End;
+		if (FinalPuzzleInteraction->TryInteract(HitResult))
+		{
+			StopLightMagic();
+			return;
+		}
+	}
+
 	if (bHit && HitResult.GetActor()){
 
 		AActor* HitActor = HitResult.GetActor();
@@ -511,7 +517,7 @@ void AArukielCharacter::Interact() {
 		}
 
 		if (AReversedMessagePuzzle* ReversedPuzzle =
-			Cast<AReversedMessagePuzzle>(HitActor))
+			AReversedMirrorMessagePuzzle::FindInteractionTarget(GetWorld(), HitResult))
 		{
 			ServerInteractWithReversedPuzzle(ReversedPuzzle);
 			return;
@@ -551,38 +557,10 @@ void AArukielCharacter::Interact() {
 		// 2. 거울인지 확인
 		if (ALightMirror* Mirror = Cast<ALightMirror>(HitActor))
 		{
-			const UPrimitiveComponent* HitComponent = HitResult.GetComponent();
-
-			// 거울판을 눌렀을 때 → 인벤토리에 보관
-			if (Mirror->IsMirrorSurface(HitComponent))
+			if (Mirror->IsStand(HitResult.GetComponent()) || Mirror->IsMirrorSurface(HitResult.GetComponent()))
 			{
-				ServerInteractWithMirror(Mirror, false);
-				return;
+				ServerInteractWithMirror(Mirror);
 			}
-
-			// 받침대를 눌렀을 때
-			if (Mirror->IsStand(HitComponent))
-			{
-				// 거울판이 없으면 → 인벤토리에서 꺼내 장착
-				if (!Mirror->IsMirrorAttached())
-				{
-					ServerInteractWithMirror(Mirror, true);
-					return;
-				}
-
-				// 거울판이 있으면 → 기존 회전 조작
-				ControlledMirror = Mirror;
-
-				GetCharacterMovement()->StopMovementImmediately();
-				ConsumeMovementInputVector();
-
-				Mirror->BeginControl();
-
-				UE_LOG(LogTemp, Warning,
-					TEXT("Mirror control started: %s"),
-					*GetNameSafe(Mirror));
-			}
-
 			return;
 		}
 
@@ -696,7 +674,7 @@ void AArukielCharacter::Interact() {
 
 void AArukielCharacter::StartLightMagic(){
 
-	if (bIsInspecting || bIsControllingGlobe || bIsControllingChessBoard){
+	if (bIsInspecting || bIsControllingGlobe || bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingLens()){
 		return;
 	}
 
@@ -753,17 +731,6 @@ void AArukielCharacter::CheckLightMagicHit(){
 		End,
 		ECC_Visibility,
 		Params
-	);
-
-	DrawDebugLine(
-		GetWorld(),
-		Start,
-		End,
-		bHit ? FColor::Green : FColor::Red,
-		false,
-		0.0f,
-		0,
-		2.0f
 	);
 
 	AActor* CurrentHitActor = bHit ? HitResult.GetActor() : nullptr;
@@ -825,10 +792,9 @@ void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
 		SendEmitterTurnInput(0.f);
 	}
 
-	if (ALightMirror* Mirror = ControlledMirror.Get())
+	if (ControlledMirror.IsValid())
 	{
-		Mirror->SetTurnInput(0.f);
-		Mirror->SetUpInput(0.f);
+		SendMirrorInput(FVector2D::ZeroVector);
 	}
 
 	if (AConstellationGlobe* Globe = ControlledGlobe.Get())
@@ -897,14 +863,58 @@ void AArukielCharacter::StopInspect()
 
 void AArukielCharacter::StopMirrorControl()
 {
-	//거울이 존재한다면 조작 종료
-	if (ALightMirror* Mirror = ControlledMirror.Get())
+	if (HasAuthority())
 	{
-		Mirror->EndControl();
+		ServerEndMirrorControl_Implementation();
+	}
+	else if (IsLocallyControlled() && ControlledMirror.IsValid())
+	{
+		ServerEndMirrorControl();
 	}
 
-	//이동 입력이 캐릭터 이동으로 처리되도록 참조를 비우기
 	ControlledMirror.Reset();
+	LastSentMirrorInput = FVector2D::ZeroVector;
+}
+
+void AArukielCharacter::ClientBeginMirrorControl_Implementation(ALightMirror* Mirror)
+{
+	if (!IsValid(Mirror) || bIsInspecting || bIsControllingGlobe ||
+		bIsControllingChessBoard || ControlledEmitter.IsValid() || FinalPuzzleInteraction->IsViewingBoard())
+	{
+		ServerEndMirrorControl();
+		return;
+	}
+
+	ControlledMirror = Mirror;
+	LastSentMirrorInput = FVector2D::ZeroVector;
+	GetCharacterMovement()->StopMovementImmediately();
+	ConsumeMovementInputVector();
+}
+
+void AArukielCharacter::SendMirrorInput(const FVector2D& Input)
+{
+	if (!LastSentMirrorInput.Equals(Input))
+	{
+		LastSentMirrorInput = Input;
+		ServerSetMirrorInput(Input);
+	}
+}
+
+void AArukielCharacter::ServerSetMirrorInput_Implementation(const FVector2D& Input)
+{
+	if (ALightMirror* Mirror = ServerControlledMirror.Get())
+	{
+		Mirror->SetRotationInput(this, Input);
+	}
+}
+
+void AArukielCharacter::ServerEndMirrorControl_Implementation()
+{
+	if (ALightMirror* Mirror = ServerControlledMirror.Get())
+	{
+		Mirror->EndControl(this);
+	}
+	ServerControlledMirror.Reset();
 }
 
 void AArukielCharacter::StopGlobeControl()
@@ -963,6 +973,7 @@ void AArukielCharacter::UpdateInteractionPrompt()
 	}
 
 	bool bShouldShow = false;
+	bool bCanInteract = false;
 	FText PromptText = FText::GetEmpty();
 
 	// 조사 또는 퍼즐 조작 중에는 안내 UI 숨김
@@ -973,7 +984,14 @@ void AArukielCharacter::UpdateInteractionPrompt()
 		bIsControllingGlobe ||
 		bIsControllingChessBoard;
 
-	if (!bIsBusy)
+	if (FinalPuzzleInteraction->IsViewingLens())
+	{
+		bShouldShow = true;
+		PromptText = FText::Format(
+			NSLOCTEXT("FinalPuzzle", "LensViewControls", "Slot {0}  |  A/D Select  |  E Attach/Remove  |  Esc Exit"),
+			FText::AsNumber(FinalPuzzleInteraction->GetSelectedLensSlot() + 1));
+	}
+	else if (!bIsBusy)
 	{
 		const FVector Start = FirstPersonCamera->GetComponentLocation();
 		const FVector End =
@@ -1008,6 +1026,57 @@ void AArukielCharacter::UpdateInteractionPrompt()
 				bShouldShow = true;
 				PromptText = FText::FromString(TEXT("조사하기"));
 			}
+
+			// 기존 아이템과 조사 오브젝트도 금색 조준점 적용
+			bCanInteract = bShouldShow;
+
+			// 책장 및 역방향 메시지 퍼즐
+			if (Cast<AArrowBookshelfPuzzle>(HitActor) ||
+				Cast<AReversedMessagePuzzle>(HitActor))
+			{
+				bCanInteract = true;
+			}
+
+			// 영사기
+			else if (ALightEmitter* Emitter = Cast<ALightEmitter>(HitActor))
+			{
+				bCanInteract = true;
+			}
+
+			// 거울
+			else if (ALightMirror* Mirror = Cast<ALightMirror>(HitActor))
+			{
+				bCanInteract = true;
+			}
+
+			// 수정구슬
+			else if (Cast<AConstellationGlobe>(HitActor))
+			{
+				bCanInteract = true;
+			}
+
+			// 체스판
+			else if (AConstellationChessBoard* ChessBoard = Cast<AConstellationChessBoard>(HitActor))
+			{
+				const AMSAPlayerState* MSAState =
+					GetPlayerState<AMSAPlayerState>();
+
+				if (MSAState &&
+					ChessBoard->GetBoardWorld() != EPlayerWorld::Unassigned &&
+					ChessBoard->GetBoardWorld() == MSAState->GetPlayerWorld())
+				{
+					bCanInteract = true;
+				}
+			}
+
+			// 마법 문양판
+			else if (AMagicPatternBoard* Board = Cast<AMagicPatternBoard>(HitActor))
+			{
+				if (Board->CanInteract())
+				{
+					bCanInteract = true;
+				}
+			}
 		}
 	}
 
@@ -1025,6 +1094,9 @@ void AArukielCharacter::UpdateInteractionPrompt()
 			LastInteractionPromptText
 		);
 	}
+
+	// 조준점 색상 변경 알림
+	OnCrosshairInteractableChanged(bCanInteract);
 }
 
 void AArukielCharacter::TogglePauseMenu()
@@ -1042,6 +1114,7 @@ void AArukielCharacter::TogglePauseMenu()
 		CloseBookClue();
 		return;
 	}
+
 
 	OnPauseMenuRequested();
 }
@@ -1592,77 +1665,55 @@ void AArukielCharacter::ClientOpenBookshelfInput_Implementation(
 	OnBookshelfOpened(Puzzle, EPlayerWorld::Mirror);
 }
 
-void AArukielCharacter::ServerInteractWithMirror_Implementation(
-	ALightMirror* Mirror,
-	bool bAttach)
+void AArukielCharacter::ServerInteractWithMirror_Implementation(ALightMirror* Mirror)
 {
-	// 서버에서만 실행
-	if (!HasAuthority() || !IsValid(Mirror))
+	if (!IsValid(Mirror) || !Controller || !FirstPersonCamera || ServerControlledMirror.IsValid())
 	{
 		return;
 	}
 
-	// 상호작용 거리 확인
-	constexpr float MaxInteractDistance = 350.0f;
+	const FVector Start = FirstPersonCamera->GetComponentLocation();
+	const FVector End = Start + GetBaseAimRotation().Vector() * 300.0f;
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
 
-	const float DistanceSquared = FVector::DistSquared(
-		GetActorLocation(),
-		Mirror->GetActorLocation()
-	);
-
-	if (DistanceSquared > FMath::Square(MaxInteractDistance))
+	FHitResult Hit;
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params) ||
+		Hit.GetActor() != Mirror)
 	{
 		return;
 	}
 
-	// 인벤토리 컴포넌트 찾기
-	UInventoryComponent* Inventory =
-		FindComponentByClass<UInventoryComponent>();
-
-	if (!IsValid(Inventory))
-	{
-		return;
-	}
-
+	UInventoryComponent* Inventory = FindComponentByClass<UInventoryComponent>();
 	const FName MirrorItemID(TEXT("Mirror"));
 
-	// 거울판 장착
-	if (bAttach)
+	if (Mirror->IsMirrorSurface(Hit.GetComponent()))
 	{
-		// 이미 장착된 거울이면 종료
-		if (Mirror->IsMirrorAttached())
-		{
-			return;
-		}
-
-		// 인벤토리에서 거울 제거 성공 시에만 장착
-		if (Inventory->RemoveItem(MirrorItemID))
-		{
-			Mirror->SetMirrorAttached(true);
-
-			UE_LOG(LogTemp, Log,
-				TEXT("Mirror attached: %s"),
-				*GetNameSafe(Mirror));
-		}
-	}
-	// 거울판 분리
-	else
-	{
-		// 이미 분리된 거울이면 종료
-		if (!Mirror->IsMirrorAttached())
-		{
-			return;
-		}
-
-		// 인벤토리에 거울 추가 성공 시에만 분리
-		if (Inventory->AddItem(MirrorItemID))
+		if (!Mirror->IsControlled() && Inventory && Inventory->AddItem(MirrorItemID))
 		{
 			Mirror->SetMirrorAttached(false);
-
-			UE_LOG(LogTemp, Log,
-				TEXT("Mirror detached: %s"),
-				*GetNameSafe(Mirror));
 		}
+		return;
+	}
+
+	if (!Mirror->IsStand(Hit.GetComponent()))
+	{
+		return;
+	}
+
+	if (!Mirror->IsMirrorAttached())
+	{
+		if (Inventory && Inventory->RemoveItem(MirrorItemID))
+		{
+			Mirror->SetMirrorAttached(true);
+		}
+		return;
+	}
+
+	if (Mirror->BeginControl(this))
+	{
+		ServerControlledMirror = Mirror;
+		ClientBeginMirrorControl(Mirror);
 	}
 }
 
@@ -1811,7 +1862,7 @@ void AArukielCharacter::ServerInteractWithReversedPuzzle_Implementation(
 	AReversedMessagePuzzle* Puzzle
 )
 {
-	if (!IsValid(Puzzle) || Puzzle->IsSolved() ||
+	if (!IsValid(Puzzle) ||
 		!FirstPersonCamera || !GetWorld())
 	{
 		return;
@@ -1842,20 +1893,21 @@ void AArukielCharacter::ServerInteractWithReversedPuzzle_Implementation(
 		End,
 		ECC_Visibility,
 		Params
-	) || Hit.GetActor() != Puzzle)
+	) || AReversedMirrorMessagePuzzle::FindInteractionTarget(GetWorld(), Hit) != Puzzle)
 	{
 		return;
 	}
 
 	const EPlayerWorld WorldRole = MSAState->GetPlayerWorld();
+	const AReversedMirrorMessagePuzzle* MiniPuzzle = Cast<AReversedMirrorMessagePuzzle>(Puzzle);
 
-	if (WorldRole == EPlayerWorld::Reality &&
-		Puzzle->IsRealityComponent(Hit.GetComponent()))
+	if (WorldRole == EPlayerWorld::Reality && (MiniPuzzle || !Puzzle->IsSolved()) &&
+		(MiniPuzzle ? MiniPuzzle->MatchesInteraction(Hit, true) : Puzzle->IsRealityComponent(Hit.GetComponent())))
 	{
 		ClientOpenReversedPuzzle(Puzzle, true);
 	}
-	else if (WorldRole == EPlayerWorld::Mirror &&
-		Puzzle->IsMirrorComponent(Hit.GetComponent()))
+	else if (WorldRole == EPlayerWorld::Mirror && !Puzzle->IsSolved() &&
+		(MiniPuzzle ? MiniPuzzle->MatchesInteraction(Hit, false) : Puzzle->IsMirrorComponent(Hit.GetComponent())))
 	{
 		ClientOpenReversedPuzzle(Puzzle, false);
 	}
@@ -1869,6 +1921,15 @@ void AArukielCharacter::ClientOpenReversedPuzzle_Implementation(
 	if (!IsLocallyControlled() || !IsValid(Puzzle))
 	{
 		return;
+	}
+
+	if (bShowClue)
+	{
+		if (const AReversedMirrorMessagePuzzle* MiniPuzzle = Cast<AReversedMirrorMessagePuzzle>(Puzzle))
+		{
+			MiniPuzzle->OpenClue(Cast<APlayerController>(GetController()));
+			return;
+		}
 	}
 
 	OnReversedPuzzleOpened(Puzzle, bShowClue);
@@ -1928,6 +1989,7 @@ void AArukielCharacter::ServerSubmitReversedAnswer_Implementation(
 	Params.AddIgnoredActor(this);
 
 	FHitResult Hit;
+	const AReversedMirrorMessagePuzzle* MiniPuzzle = Cast<AReversedMirrorMessagePuzzle>(Puzzle);
 
 	if (!GetWorld()->LineTraceSingleByChannel(
 		Hit,
@@ -1936,8 +1998,8 @@ void AArukielCharacter::ServerSubmitReversedAnswer_Implementation(
 		ECC_Visibility,
 		Params
 	) ||
-		Hit.GetActor() != Puzzle ||
-		!Puzzle->IsMirrorComponent(Hit.GetComponent()))
+		AReversedMirrorMessagePuzzle::FindInteractionTarget(GetWorld(), Hit) != Puzzle ||
+		!(MiniPuzzle ? MiniPuzzle->MatchesInteraction(Hit, false) : Puzzle->IsMirrorComponent(Hit.GetComponent())))
 	{
 		ClientReceiveReversedResult(Puzzle, false);
 		return;

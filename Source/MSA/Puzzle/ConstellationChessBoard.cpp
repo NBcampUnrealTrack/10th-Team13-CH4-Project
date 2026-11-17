@@ -261,6 +261,10 @@ bool AConstellationChessBoard::TryMove(EPlayerWorld PlayerWorld, const FIntPoint
 	// 서버 화면도 클라이언트의 복제 알림과 같은 표시 갱신을 사용
 	OnRep_PuzzleState();
 	ForceNetUpdate();
+	MulticastPieceMoved(
+		NextCell == AnswerPath->Last(),
+		IsSolved()
+	);
 
 	return true;
 }
@@ -492,3 +496,45 @@ bool AConstellationChessBoard::CacheTiles()
 	return true;
 }
 
+void AConstellationChessBoard::MulticastPieceMoved_Implementation(
+	bool bReachedGoal, bool bSuccess)
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC || !PC->IsLocalController())
+	{
+		return;
+	}
+
+	AConstellationChessBoard* ViewedBoard = nullptr;
+
+	if (PC->GetViewTarget() == this)
+	{
+		ViewedBoard = this;
+	}
+	else if (AConstellationChessBoard* Board = OtherBoard.Get())
+	{
+		if (PC->GetViewTarget() == Board)
+		{
+			ViewedBoard = Board;
+		}
+	}
+
+	if (!ViewedBoard)
+	{
+		return;
+	}
+
+	if (bReachedGoal)
+	{
+		ViewedBoard->OnChessResult(bSuccess);
+	}
+	else
+	{
+		ViewedBoard->OnPieceMoved();
+	}
+}

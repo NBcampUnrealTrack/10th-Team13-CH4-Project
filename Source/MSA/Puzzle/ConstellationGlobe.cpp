@@ -289,7 +289,7 @@ void AConstellationGlobe::Tick(float DeltaTime)
     //정답 방향과 비교
     UpdateAlignment(DeltaTime);
   }
-
+  UpdateRotationSoundState();
   //별배치 확인
   DrawConstellationDebug();
 }
@@ -315,6 +315,8 @@ void AConstellationGlobe::EndControl()
     RotationInput = FVector2D::ZeroVector;
     bIsControlled = false;
     AlignmentHoldSeconds = 0.f;
+
+    UpdateRotationSoundState();
 }
 
 
@@ -479,6 +481,7 @@ void AConstellationGlobe::GetLifetimeReplicatedProps(
     DOREPLIFETIME(AConstellationGlobe, ActiveEdges);
     DOREPLIFETIME(AConstellationGlobe, CurrentRotation);
     DOREPLIFETIME(AConstellationGlobe, bIsSolved);
+    DOREPLIFETIME(AConstellationGlobe, bIsRotating);
 }
 
 void AConstellationGlobe::OnRep_CurrentRotation()
@@ -518,4 +521,35 @@ void AConstellationGlobe::OnRep_IsSolved()
 void AConstellationGlobe::SetObservationActive(bool bActive)
 {
     OnObservationChanged(bActive);
+}
+
+void AConstellationGlobe::UpdateRotationSoundState()
+{
+    if (!HasAuthority())
+    {
+        return;
+    }
+
+    const bool bShouldRotate =
+        bIsControlled
+        && !bIsSolved
+        && !RotationInput.IsNearlyZero()
+        && RotationSpeed > 0.f;
+
+    if (bIsRotating == bShouldRotate)
+    {
+        return;
+    }
+
+    bIsRotating = bShouldRotate;
+    OnRep_IsRotating();
+    ForceNetUpdate();
+}
+
+void AConstellationGlobe::OnRep_IsRotating()
+{
+    if (GetNetMode() != NM_DedicatedServer)
+    {
+        OnRotationSoundChanged(bIsRotating);
+    }
 }

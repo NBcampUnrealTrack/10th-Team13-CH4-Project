@@ -39,6 +39,7 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Magic Pattern")
 	void OnPatternSolved();
 
+	
 public:	
 	UPROPERTY(Replicated)
 	bool bIsUnlocked = false;

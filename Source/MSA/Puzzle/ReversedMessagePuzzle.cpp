@@ -99,6 +99,7 @@ void AReversedMessagePuzzle::OnRep_IsSolved()
 {
     if (bIsSolved)
     {
+        ApplySolvedState();
         OnDrawerOpened();
     }
 }

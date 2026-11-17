@@ -102,7 +102,6 @@ void UInventoryWidgetBase::RefreshInventory()
 
     const TArray<FName>& Items = InventoryComponent->Items;
 
-
     for (int32 Index = 0; Index < 6; ++Index)
     {
         UImage* ItemSlot = Slots[Index];
