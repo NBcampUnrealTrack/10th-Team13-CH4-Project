@@ -84,3 +84,7 @@ DerivedDataCache/*
 
 # Prerequisites
 *.d
+
+# NVIDIA plugins installed from the official UE download on each PC
+/Plugins/DLSS/
+/Plugins/StreamlineNGXCommon/
