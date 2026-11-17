@@ -181,6 +181,12 @@ void UMagicPatternWidget::AddDotsAlongSegment(
   {
     EnteredNodes.Add(Hit.Node);
   }
+
+  for (const FDotHit& Hit : Hits)
+  {
+      EnteredNodes.Add(Hit.Node);
+      OnNodeConnected();
+  }
 }
 
 FReply UMagicPatternWidget::NativeOnMouseButtonDown(
@@ -374,7 +380,7 @@ void UMagicPatternWidget::HandleSubmissionResult(
     }
 
     bSubmissionPending = false;
-
+    OnPatternResult(bSuccess);
     UE_LOG(
         LogTemp,
         Log,

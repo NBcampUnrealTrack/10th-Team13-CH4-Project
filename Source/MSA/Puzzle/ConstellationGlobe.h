@@ -155,6 +155,9 @@ protected:
 	bool bSolvedDrawerOpened = false;
 	void OpenSolvedDrawer();
 
+	UFUNCTION(BlueprintImplementableEvent, Category = "Constellation|Audio")
+	void OnRotationSoundChanged(bool bShouldPlay);
+
 private:
   //문양 데이터에서 실제 별의 월드 위치를 계산
   FVector GetStarWorldPosition(int32 StarIndex) const;
@@ -195,5 +198,13 @@ private:
 
 	UFUNCTION()
 	void OnRep_IsSolved();
+
+	UPROPERTY(ReplicatedUsing = OnRep_IsRotating)
+	bool bIsRotating = false;
+
+	void UpdateRotationSoundState();
+
+	UFUNCTION()
+	void OnRep_IsRotating();
 
 };
