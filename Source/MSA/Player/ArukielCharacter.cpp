@@ -486,18 +486,6 @@ void AArukielCharacter::Interact() {
 		Params
 	);
 
-	// 7. 디버그 선 표시
-	DrawDebugLine(
-		GetWorld(),
-		Start,
-		End,
-		bHit ? FColor::Green : FColor::Red,
-		false,
-		2.0f,
-		0,
-		2.0f
-	);
-
 	// 8. 감지된 액터 확인
 	if (!bHit)
 	{
@@ -745,17 +733,6 @@ void AArukielCharacter::CheckLightMagicHit(){
 		Params
 	);
 
-	DrawDebugLine(
-		GetWorld(),
-		Start,
-		End,
-		bHit ? FColor::Green : FColor::Red,
-		false,
-		0.0f,
-		0,
-		2.0f
-	);
-
 	AActor* CurrentHitActor = bHit ? HitResult.GetActor() : nullptr;
 	AActor* PreviousActor = PreviousLightHitActor.Get();
 
@@ -996,6 +973,7 @@ void AArukielCharacter::UpdateInteractionPrompt()
 	}
 
 	bool bShouldShow = false;
+	bool bCanInteract = false;
 	FText PromptText = FText::GetEmpty();
 
 	// 조사 또는 퍼즐 조작 중에는 안내 UI 숨김
@@ -1048,6 +1026,57 @@ void AArukielCharacter::UpdateInteractionPrompt()
 				bShouldShow = true;
 				PromptText = FText::FromString(TEXT("조사하기"));
 			}
+
+			// 기존 아이템과 조사 오브젝트도 금색 조준점 적용
+			bCanInteract = bShouldShow;
+
+			// 책장 및 역방향 메시지 퍼즐
+			if (Cast<AArrowBookshelfPuzzle>(HitActor) ||
+				Cast<AReversedMessagePuzzle>(HitActor))
+			{
+				bCanInteract = true;
+			}
+
+			// 영사기
+			else if (ALightEmitter* Emitter = Cast<ALightEmitter>(HitActor))
+			{
+				bCanInteract = true;
+			}
+
+			// 거울
+			else if (ALightMirror* Mirror = Cast<ALightMirror>(HitActor))
+			{
+				bCanInteract = true;
+			}
+
+			// 수정구슬
+			else if (Cast<AConstellationGlobe>(HitActor))
+			{
+				bCanInteract = true;
+			}
+
+			// 체스판
+			else if (AConstellationChessBoard* ChessBoard = Cast<AConstellationChessBoard>(HitActor))
+			{
+				const AMSAPlayerState* MSAState =
+					GetPlayerState<AMSAPlayerState>();
+
+				if (MSAState &&
+					ChessBoard->GetBoardWorld() != EPlayerWorld::Unassigned &&
+					ChessBoard->GetBoardWorld() == MSAState->GetPlayerWorld())
+				{
+					bCanInteract = true;
+				}
+			}
+
+			// 마법 문양판
+			else if (AMagicPatternBoard* Board = Cast<AMagicPatternBoard>(HitActor))
+			{
+				if (Board->CanInteract())
+				{
+					bCanInteract = true;
+				}
+			}
 		}
 	}
 
@@ -1065,6 +1094,9 @@ void AArukielCharacter::UpdateInteractionPrompt()
 			LastInteractionPromptText
 		);
 	}
+
+	// 조준점 색상 변경 알림
+	OnCrosshairInteractableChanged(bCanInteract);
 }
 
 void AArukielCharacter::TogglePauseMenu()

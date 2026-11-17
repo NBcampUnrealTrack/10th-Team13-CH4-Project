@@ -48,6 +48,10 @@ protected:
     int32 LayerId,
     const FWidgetStyle& Style,
     bool bParentEnabled) const override;
+  UFUNCTION(BlueprintImplementableEvent, Category = "MagicPattern|Audio")
+  void OnNodeConnected();
+  UFUNCTION(BlueprintImplementableEvent, Category = "MagicPattern|Audio")
+  void OnPatternResult(bool bSuccess);
 
 private:
   TWeakObjectPtr<AMagicPatternBoard> TargetBoard;

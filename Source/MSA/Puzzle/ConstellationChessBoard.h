@@ -51,6 +51,10 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	UFUNCTION(BlueprintImplementableEvent, Category = "Chess Board|Audio")
+	void OnPieceMoved();
+	UFUNCTION(BlueprintImplementableEvent, Category = "Chess Board|Audio")
+	void OnChessResult(bool bSuccess);
 
 public:	
 	virtual void Tick(float DeltaTime) override;
@@ -125,4 +129,7 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess Board|Interaction",
 		meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UBoxComponent> InteractionBox;
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastPieceMoved(bool bReachedGoal, bool bSuccess);
 };
