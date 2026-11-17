@@ -41,6 +41,13 @@ void UTutorialPuzzleWidget::Open(ALightEmitter* Emitter)
 	SetIsFocusable(true);
 	if (AddToPlayerScreen(50))
 	{
+		// 튜토리얼 퍼즐 시작 알림
+		if (AArukielCharacter* Character =
+			Cast<AArukielCharacter>(GetOwningPlayerPawn()))
+		{
+			Character->OnTutorialPuzzleStarted();
+		}
+
 		FInputModeUIOnly Input;
 		Input.SetWidgetToFocus(TakeWidget());
 		PC->SetInputMode(Input);
@@ -60,6 +67,13 @@ FReply UTutorialPuzzleWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, 
 
 void UTutorialPuzzleWidget::Close()
 {
+	// 튜토리얼 퍼즐 종료 알림
+	if (AArukielCharacter* Character =
+		Cast<AArukielCharacter>(GetOwningPlayerPawn()))
+	{
+		Character->OnTutorialPuzzleEnded();
+	}
+
 	RemoveFromParent();
 	if (APlayerController* PC = GetOwningPlayer())
 	{
