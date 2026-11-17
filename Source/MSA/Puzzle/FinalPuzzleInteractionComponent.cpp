@@ -21,12 +21,12 @@
 
 namespace
 {
-	constexpr int32 LensSlotCount = 3;
+	constexpr int32 LensViewSlotCount = 3;
 	constexpr float LensInteractionRange = 300.f;
 
 	bool GetLensSlotCenter(const ALightEmitter* Emitter, int32 Slot, FVector& Center)
 	{
-		if (!IsValid(Emitter) || Slot < 0 || Slot >= LensSlotCount)
+		if (!IsValid(Emitter) || Slot < 0 || Slot >= LensViewSlotCount)
 		{
 			return false;
 		}
@@ -114,7 +114,7 @@ int32 UFinalPuzzleInteractionComponent::FindAimedLensSlot(const ALightEmitter* E
 {
 	int32 BestSlot = INDEX_NONE;
 	double BestDistance = 25.0;
-	for (int32 Slot = 0; Slot < LensSlotCount; ++Slot)
+	for (int32 Slot = 0; Slot < LensViewSlotCount; ++Slot)
 	{
 		FVector Center;
 		if (!GetLensSlotCenter(Emitter, Slot, Center))
@@ -284,7 +284,7 @@ void UFinalPuzzleInteractionComponent::ClientBeginLensView_Implementation(ALight
 	FVector First, Last, Center;
 	if (!PC || !PC->IsLocalController() ||
 		!GetLensSlotCenter(Emitter, 0, First) ||
-		!GetLensSlotCenter(Emitter, LensSlotCount - 1, Last) ||
+		!GetLensSlotCenter(Emitter, LensViewSlotCount - 1, Last) ||
 		!GetLensSlotCenter(Emitter, Slot, Center))
 	{
 		ServerEndLensView();
@@ -347,7 +347,7 @@ bool UFinalPuzzleInteractionComponent::HandleLensSelection(const FVector2D& Inpu
 	if (FMath::Abs(Input.X) >= 0.5 && FMath::Abs(Input.X) >= FMath::Abs(Input.Y))
 	{
 		const int32 Delta = (Input.X > 0.0 ? 1 : -1) * LensScreenDirection;
-		SelectedLensSlot = FMath::Clamp(SelectedLensSlot + Delta, 0, LensSlotCount - 1);
+		SelectedLensSlot = FMath::Clamp(SelectedLensSlot + Delta, 0, LensViewSlotCount - 1);
 		UpdateLensCamera();
 	}
 	return true;
