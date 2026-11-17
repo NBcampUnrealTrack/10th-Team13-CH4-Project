@@ -15,14 +15,9 @@ namespace
 {
     bool ShouldUseStreamedRoomMap()
     {
-        const TCHAR* CommandLine = FCommandLine::Get();
-        if (FParse::Param(CommandLine, TEXT("MSACombinedPresentation")))
-        {
-            return true;
-        }
         FString Variant;
-        return FParse::Value(CommandLine, TEXT("MSARoomBenchVariant="), Variant)
-            && Variant == TEXT("stream");
+        return !FParse::Value(FCommandLine::Get(), TEXT("MSARoomBenchVariant="), Variant)
+            || Variant == TEXT("stream");
     }
 }
 
@@ -49,9 +44,7 @@ void AMSAGameMode::HandleStartingNewPlayer_Implementation(
     const FString CurrentMap =
         UGameplayStatics::GetCurrentLevelName(this, true);
 
-    const bool bIsStreamedRoomMap = ShouldUseStreamedRoomMap()
-        && CurrentMap == TEXT("MainLevel_DecorStream_AB");
-    if (CurrentMap != TEXT("MainLevel") && !bIsStreamedRoomMap)
+    if (CurrentMap != TEXT("MainLevel") && CurrentMap != TEXT("MainLevel_DecorStream_AB"))
     {
         UE_LOG(
             LogTemp,

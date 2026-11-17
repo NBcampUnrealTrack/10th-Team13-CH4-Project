@@ -16,8 +16,10 @@ namespace
     FName GetLobbyMap()
     {
         const FString OptimizedLobby(TEXT("/Game/TestLevelFinal/L_Lobby_Perf_AB"));
-        if (FParse::Param(FCommandLine::Get(), TEXT("MSACombinedPresentation"))
-            && FPackageName::DoesPackageExist(OptimizedLobby))
+        FString Variant;
+        const bool bBaseline = FParse::Value(FCommandLine::Get(), TEXT("MSARoomBenchVariant="), Variant)
+            && Variant == TEXT("baseline");
+        if (!bBaseline && FPackageName::DoesPackageExist(OptimizedLobby))
         {
             return FName(*OptimizedLobby);
         }

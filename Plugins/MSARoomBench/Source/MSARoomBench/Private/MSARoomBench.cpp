@@ -166,16 +166,20 @@ public:
         const TCHAR* CommandLine = FCommandLine::Get();
         if (!FParse::Value(CommandLine, TEXT("MSARoomBenchRole="), RoleName))
         {
-            bPresentation = FParse::Param(CommandLine, TEXT("MSACombinedPresentation"));
-            if (bPresentation)
+            FParse::Value(CommandLine, TEXT("MSARoomBenchVariant="), Variant);
+            if (Variant == TEXT("baseline"))
             {
-                Variant = TEXT("stream");
-                bStream = true;
-                LampMode = TEXT("off");
-                FParse::Value(CommandLine, TEXT("MSARoomBenchLampList="), PresentationLampList);
-                TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FMSARoomBenchModule::Tick));
-                Log(TEXT("PRESENTATION"), TEXT("stage=awaiting_local_role"));
+                return;
             }
+            bPresentation = true;
+            Variant = TEXT("stream");
+            bStream = true;
+            LampMode = TEXT("off");
+            PresentationLampList = FPaths::ConvertRelativePathToFull(
+                FPaths::Combine(FPaths::ProjectDir(), TEXT("Tools/Performance/room_lamps.txt")));
+            FParse::Value(CommandLine, TEXT("MSARoomBenchLampList="), PresentationLampList);
+            TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FMSARoomBenchModule::Tick));
+            Log(TEXT("PRESENTATION"), TEXT("stage=awaiting_local_role"));
             return;
         }
 

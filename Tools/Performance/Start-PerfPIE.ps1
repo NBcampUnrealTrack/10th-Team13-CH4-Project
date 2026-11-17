@@ -82,7 +82,7 @@ $overrides = ([ordered]@{
 
 $arguments = @(
     ('"{0}"' -f $project), '-nosplash', '-nosteam', '-d3d12', '-NoRestoreOpenAssetTabs', '-DisableLiveCoding',
-    '-EnablePlugins=PythonScriptPlugin,PIETravelBench', '-MSACombinedPresentation', '-MULTIHOME=127.0.0.1',
+    '-EnablePlugins=PythonScriptPlugin,PIETravelBench', '-MULTIHOME=127.0.0.1',
     ('-ini:EditorPerProjectUserSettings:{0}' -f ($overrides -join ',')),
     '-ini:Engine:[/Script/EngineSettings.GameMapsSettings]:EditorStartupMap=/Engine/Maps/Entry.Entry',
     ('-MSARoomBenchLampList="{0}"' -f $lamps), ('-ExecutePythonScript="{0}"' -f $startup),

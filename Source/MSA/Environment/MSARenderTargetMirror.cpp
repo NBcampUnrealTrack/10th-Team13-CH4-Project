@@ -44,7 +44,12 @@ void AMSARenderTargetMirror::BeginPlay()
 	const bool bBenchmarkRenderer = FParse::Param(CommandLine, TEXT("MSARoomBenchMeasure"));
 	const FString WorldPackage = GetWorld()->GetPackage()->GetName();
 	const FString NormalizedMap = UWorld::RemovePIEPrefix(WorldPackage);
-	const bool bPresentation = !bBenchmarkRenderer && FParse::Param(CommandLine, TEXT("MSACombinedPresentation"))
+	FString BenchmarkRole;
+	FString Variant;
+	FParse::Value(CommandLine, TEXT("MSARoomBenchVariant="), Variant);
+	const bool bPresentation = !bBenchmarkRenderer
+		&& !FParse::Value(CommandLine, TEXT("MSARoomBenchRole="), BenchmarkRole)
+		&& Variant != TEXT("baseline")
 		&& NormalizedMap == TEXT("/Game/MainLevel/Maps/MainLevel_DecorStream_AB");
 	bBenchmarkAdaptiveCapture = bPresentation || (bBenchmarkRenderer && FParse::Param(CommandLine, TEXT("MSARoomBenchAdaptiveMirror")));
 	bBenchmarkCaptureDiagnostics = bBenchmarkRenderer && FParse::Param(CommandLine, TEXT("MSARoomBenchFinalMirrorView"));
