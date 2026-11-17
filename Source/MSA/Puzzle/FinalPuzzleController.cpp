@@ -37,6 +37,13 @@ AFinalPuzzleController::AFinalPuzzleController()
 void AFinalPuzzleController::BeginPlay()
 {
 	Super::BeginPlay();
+	// M4에서 장착한 렌즈 슬롯을 M5에서도 그대로 씀
+	if (HasValidConfiguration() && bUseLinkedLightInput)
+	{
+		SourceEmitter->SetSharedLensPuzzle(this);
+		LensEmitter->SetSharedLensPuzzle(this);
+		ApplyLensVisuals();
+	}
 	SetActorTickEnabled(HasAuthority());
 	if (HasAuthority())
 	{
@@ -363,6 +370,7 @@ void AFinalPuzzleController::ApplyLensVisuals()
 			}
 			Component->SetHiddenInGame(!bVisible);
 			Component->SetVisibility(bVisible);
+			Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		}
 	}
 }
@@ -456,6 +464,18 @@ bool AFinalPuzzleController::ContainsInteractionTarget(const AActor* Target) con
 {
 	return bUseLinkedLightInput && bFinalModeActive && Target && (Target == SourceEmitter || Target == LensEmitter ||
 		Target == RealityBoard || Target == MirrorBoard);
+}
+
+// 튜토리얼 잠금이 풀리면 현실 영사기의 렌즈 슬롯 조작을 허용함
+bool AFinalPuzzleController::CanInteractWithLensEmitter(const ALightEmitter* Emitter) const
+{
+	return IsValid(Emitter) && Emitter == LensEmitter && bUseLinkedLightInput &&
+		Emitter->CanControlAim() && !IsPuzzleSolved() && HasValidConfiguration();
+}
+
+bool AFinalPuzzleController::HasAllLensesInstalled() const
+{
+	return LensSlots.Num() == 3 && !LensSlots.Contains(EFinalLensType::None);
 }
 
 FName AFinalPuzzleController::GetLensItemId(EFinalLensType Lens)

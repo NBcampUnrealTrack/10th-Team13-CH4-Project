@@ -5,16 +5,79 @@
 #include "LightEmitter.h"
 #include "../Inventory/InventoryComponent.h"
 #include "../MSAPlayerState.h"
+#include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Widgets/SViewport.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 
 namespace
 {
+	constexpr int32 LensSlotCount = 3;
+	constexpr float LensInteractionRange = 300.f;
+
+	bool GetLensSlotCenter(const ALightEmitter* Emitter, int32 Slot, FVector& Center)
+	{
+		if (!IsValid(Emitter) || Slot < 0 || Slot >= LensSlotCount)
+		{
+			return false;
+		}
+
+		const FName Name(*FString::Printf(TEXT("Lens_%02d"), Slot + 1));
+		TArray<UStaticMeshComponent*> Components;
+		Emitter->GetComponents(Components);
+		for (const UStaticMeshComponent* Component : Components)
+		{
+			if (Component->GetFName() == Name)
+			{
+				Center = Component->GetStaticMesh() ? Component->Bounds.Origin
+					: Component->GetComponentLocation() + Component->GetUpVector() * 9.5f;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	class FLensExitInput final : public IInputProcessor
+	{
+	public:
+		FLensExitInput(UFinalPuzzleInteractionComponent* InInteraction, const TSharedRef<SViewport>& InViewport)
+			: Interaction(InInteraction), Viewport(InViewport)
+		{
+		}
+
+		virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override {}
+
+		virtual bool HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& Event) override
+		{
+			const TSharedPtr<SViewport> GameViewport = Viewport.Pin();
+			UFinalPuzzleInteractionComponent* Component = Interaction.Get();
+			if (Event.GetKey() != EKeys::Tilde || !GameViewport || !Component || !Component->IsViewingLens() ||
+				(SlateApp.GetUserFocusedWidget(Event.GetUserIndex()) != GameViewport && !GameViewport->HasFocusedDescendants()))
+			{
+				return false;
+			}
+
+			if (!Event.IsRepeat())
+			{
+				Component->EndLensView();
+			}
+			return true;
+		}
+
+	private:
+		TWeakObjectPtr<UFinalPuzzleInteractionComponent> Interaction;
+		TWeakPtr<SViewport> Viewport;
+	};
+
 	AActor* GetRootActor(AActor* Actor)
 	{
 		while (Actor && Actor->GetAttachParentActor())
@@ -49,34 +112,21 @@ AFinalPuzzleController* UFinalPuzzleInteractionComponent::FindPuzzle(const UWorl
 
 int32 UFinalPuzzleInteractionComponent::FindAimedLensSlot(const ALightEmitter* Emitter, const FVector& Start, const FVector& End)
 {
-	if (!Emitter)
-	{
-		return INDEX_NONE;
-	}
-
-	TArray<UStaticMeshComponent*> Components;
-	Emitter->GetComponents(Components);
 	int32 BestSlot = INDEX_NONE;
-	float BestDistance = 12.f;
-	for (int32 Slot = 0; Slot < 3; ++Slot)
+	double BestDistance = 25.0;
+	for (int32 Slot = 0; Slot < LensSlotCount; ++Slot)
 	{
-		const FName SlotName(*FString::Printf(TEXT("Lens_%02d"), Slot + 1));
-		for (const UStaticMeshComponent* Component : Components)
+		FVector Center;
+		if (!GetLensSlotCenter(Emitter, Slot, Center))
 		{
-			if (Component->GetFName() != SlotName)
-			{
-				continue;
-			}
-			// 빈 슬롯도 조준으로 선택
-			const FVector Center = Component->GetStaticMesh()
-				? Component->Bounds.Origin
-				: Component->GetComponentLocation() + Component->GetUpVector() * 9.5f;
-			const float Distance = FMath::PointDistToSegment(Center, Start, End);
-			if (Distance < BestDistance)
-			{
-				BestDistance = Distance;
-				BestSlot = Slot;
-			}
+			continue;
+		}
+
+		const double Distance = FMath::PointDistToSegment(Center, Start, End);
+		if (Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			BestSlot = Slot;
 		}
 	}
 	return BestSlot;
@@ -117,8 +167,38 @@ bool UFinalPuzzleInteractionComponent::IsPlayerWorld(bool bReality) const
 	return State && State->GetPlayerWorld() == (bReality ? EPlayerWorld::Reality : EPlayerWorld::Mirror);
 }
 
+namespace
+{
+	int32 GetLensSlotForHit(const ALightEmitter* Emitter, const FHitResult& Hit)
+	{
+		const int32 Slot = UFinalPuzzleInteractionComponent::FindAimedLensSlot(Emitter, Hit.TraceStart, Hit.TraceEnd);
+		if (Slot == INDEX_NONE || !Hit.bBlockingHit || GetRootActor(Hit.GetActor()) == Emitter)
+		{
+			return Slot;
+		}
+
+		// 레일을 덮는 별도 메시가 맞아도 슬롯 바로 앞이면 렌즈 조작으로 봄
+		FVector Center;
+		return GetLensSlotCenter(Emitter, Slot, Center) && FVector::DistSquared(Center, Hit.ImpactPoint) <= FMath::Square(40.0)
+			? Slot : INDEX_NONE;
+	}
+}
+
 bool UFinalPuzzleInteractionComponent::TryInteract(const FHitResult& Hit)
 {
+	if (IsPlayerWorld(true))
+	{
+		for (TActorIterator<AFinalPuzzleController> It(GetWorld()); It; ++It)
+		{
+			ALightEmitter* Emitter = It->GetLensEmitter();
+			if (It->CanInteractWithLensEmitter(Emitter) && GetLensSlotForHit(Emitter, Hit) != INDEX_NONE)
+			{
+				ServerBeginLensView(Emitter);
+				return true;
+			}
+		}
+	}
+
 	AActor* Target = GetRootActor(Hit.GetActor());
 	AFinalPuzzleController* Puzzle = FindPuzzle(GetWorld(), Target);
 	if (!Puzzle)
@@ -142,53 +222,207 @@ bool UFinalPuzzleInteractionComponent::TryInteract(const FHitResult& Hit)
 		Character->ConsumeMovementInputVector();
 		PC->SetViewTargetWithBlend(Board, 0.25f);
 
-		// 최종 수정구슬 조작 시작 → UI 숨김 알림
+		// 최종 수정구슬 조작 시작 -> UI 숨김 알림
 		OnBoardViewStarted.Broadcast();
 
 		ServerBeginBoardView(Board);
 		return true;
 	}
 
-	// 렌즈 슬롯을 누르면 장착·해제, 본체는 기존 영사기 조작
-	ALightEmitter* Emitter = Cast<ALightEmitter>(Target);
-	if (Emitter && Emitter == Puzzle->GetLensEmitter() &&
-		FindAimedLensSlot(Emitter, Hit.TraceStart, Hit.TraceEnd) != INDEX_NONE)
-	{
-		ServerUseLensSlot(Emitter);
-		return true;
-	}
 	return false;
 }
 
-void UFinalPuzzleInteractionComponent::ServerUseLensSlot_Implementation(ALightEmitter* Emitter)
+void UFinalPuzzleInteractionComponent::ServerBeginLensView_Implementation(ALightEmitter* Emitter)
 {
-	AFinalPuzzleController* Puzzle = FindPuzzle(GetWorld(), Emitter);
-	if (!Puzzle || Emitter != Puzzle->GetLensEmitter() || !IsPlayerWorld(true))
+	if (!IsValid(Emitter) || !IsPlayerWorld(true))
 	{
 		return;
 	}
 
-	// 서버에서도 거리와 조준 확인
 	FVector Start;
 	FVector End;
-	if (!GetAim(Start, End, 300.f))
+	if (!GetAim(Start, End, LensInteractionRange))
 	{
 		return;
 	}
+
 	FCollisionQueryParams Params;
 	Params.AddIgnoredActor(GetOwner());
 	FHitResult Hit;
-	if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params) ||
-		GetRootActor(Hit.GetActor()) != Emitter)
+	GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+	Hit.TraceStart = Start;
+	Hit.TraceEnd = End;
+
+	for (TActorIterator<AFinalPuzzleController> It(GetWorld()); It; ++It)
+	{
+		if (!It->CanInteractWithLensEmitter(Emitter))
+		{
+			continue;
+		}
+
+		const int32 Slot = GetLensSlotForHit(Emitter, Hit);
+		if (Slot != INDEX_NONE)
+		{
+			// 서버가 조준과 거리를 다시 확인한 영사기만 장착 대상으로 저장함
+			ServerLensEmitter = Emitter;
+			ServerLensPuzzle = *It;
+			ClientBeginLensView(Emitter, Slot);
+		}
+		return;
+	}
+}
+
+void UFinalPuzzleInteractionComponent::ClientBeginLensView_Implementation(ALightEmitter* Emitter, int32 Slot)
+{
+	if (IsViewingLens())
 	{
 		return;
 	}
 
-	const int32 Slot = FindAimedLensSlot(Emitter, Start, End);
-	if (Slot != INDEX_NONE)
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
+	APlayerController* PC = Character ? Cast<APlayerController>(Character->GetController()) : nullptr;
+	FVector First, Last, Center;
+	if (!PC || !PC->IsLocalController() ||
+		!GetLensSlotCenter(Emitter, 0, First) ||
+		!GetLensSlotCenter(Emitter, LensSlotCount - 1, Last) ||
+		!GetLensSlotCenter(Emitter, Slot, Center))
 	{
-		Puzzle->TryUseLensSlot(Slot, GetOwner()->FindComponentByClass<UInventoryComponent>());
+		ServerEndLensView();
+		return;
 	}
+
+	const FVector RowAxis = (Last - First).GetSafeNormal2D();
+	FVector ViewSide = FVector::CrossProduct(FVector::UpVector, RowAxis);
+	if (ViewSide.IsNearlyZero())
+	{
+		ViewSide = Emitter->GetActorForwardVector().GetSafeNormal2D();
+	}
+	if (FVector::DotProduct(ViewSide, Character->GetActorLocation() - Center) < 0.0)
+	{
+		ViewSide *= -1.0;
+	}
+
+	const double Distance = FMath::Max(60.0, FVector::Dist(First, Last) * 2.4);
+	LensCameraOffset = ViewSide * Distance + FVector::UpVector * (Distance * 0.4);
+
+	ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(
+		Center + LensCameraOffset, (-LensCameraOffset).Rotation());
+	if (!Camera)
+	{
+		ServerEndLensView();
+		return;
+	}
+
+	Camera->GetCameraComponent()->SetFieldOfView(50.0f);
+	LensCamera = Camera;
+	ViewedLensEmitter = Emitter;
+	PreviousLensViewTarget = PC->GetViewTarget();
+	SelectedLensSlot = Slot;
+	// 반대편에서 봐도 A/D가 화면 좌우 방향으로 움직이게 맞춤
+	LensScreenDirection = FVector::DotProduct(Camera->GetActorRightVector(), Last - First) < 0.0 ? -1 : 1;
+	Character->GetCharacterMovement()->StopMovementImmediately();
+	Character->ConsumeMovementInputVector();
+	PC->SetViewTargetWithBlend(Camera, 0.25f);
+	if (ULocalPlayer* LocalPlayer = PC->GetLocalPlayer())
+	{
+		if (UGameViewportClient* Client = LocalPlayer->ViewportClient)
+		{
+			const TSharedPtr<SViewport> Viewport = Client->GetGameViewportWidget();
+			if (Viewport && FSlateApplication::IsInitialized())
+			{
+				LensExitInput = MakeShared<FLensExitInput>(this, Viewport.ToSharedRef());
+				FSlateApplication::Get().RegisterInputPreProcessor(LensExitInput, 0);
+			}
+		}
+	}
+}
+
+bool UFinalPuzzleInteractionComponent::HandleLensSelection(const FVector2D& Input)
+{
+	if (!IsViewingLens())
+	{
+		return false;
+	}
+
+	if (FMath::Abs(Input.X) >= 0.5 && FMath::Abs(Input.X) >= FMath::Abs(Input.Y))
+	{
+		const int32 Delta = (Input.X > 0.0 ? 1 : -1) * LensScreenDirection;
+		SelectedLensSlot = FMath::Clamp(SelectedLensSlot + Delta, 0, LensSlotCount - 1);
+		UpdateLensCamera();
+	}
+	return true;
+}
+
+void UFinalPuzzleInteractionComponent::UpdateLensCamera()
+{
+	FVector Center;
+	if (LensCamera.IsValid() && GetLensSlotCenter(ViewedLensEmitter.Get(), SelectedLensSlot, Center))
+	{
+		LensCamera->SetActorLocation(Center + LensCameraOffset);
+	}
+}
+
+void UFinalPuzzleInteractionComponent::UseSelectedLensSlot()
+{
+	if (IsViewingLens())
+	{
+		ServerUseLensSlot(SelectedLensSlot);
+	}
+}
+
+void UFinalPuzzleInteractionComponent::ServerUseLensSlot_Implementation(int32 Slot)
+{
+	ALightEmitter* Emitter = ServerLensEmitter.Get();
+	AFinalPuzzleController* Puzzle = ServerLensPuzzle.Get();
+	FVector Center;
+	if (!Puzzle || !Puzzle->CanInteractWithLensEmitter(Emitter) || !IsPlayerWorld(true) ||
+		!GetLensSlotCenter(Emitter, Slot, Center) ||
+		FVector::DistSquared(Center, GetOwner()->GetActorLocation()) > FMath::Square(400.0))
+	{
+		return;
+	}
+
+	Puzzle->TryUseLensSlot(Slot, GetOwner()->FindComponentByClass<UInventoryComponent>());
+}
+
+void UFinalPuzzleInteractionComponent::EndLensView()
+{
+	CloseLensViewLocal();
+	ServerEndLensView();
+}
+
+void UFinalPuzzleInteractionComponent::CloseLensViewLocal()
+{
+	if (LensExitInput && FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().UnregisterInputPreProcessor(LensExitInput);
+	}
+	LensExitInput.Reset();
+
+	if (ACameraActor* Camera = LensCamera.Get())
+	{
+		const APawn* Pawn = Cast<APawn>(GetOwner());
+		if (APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr)
+		{
+			if (PC->GetViewTarget() == Camera)
+			{
+				AActor* Previous = PreviousLensViewTarget.Get();
+				PC->SetViewTarget(Previous ? Previous : GetOwner());
+			}
+		}
+		Camera->Destroy();
+	}
+
+	LensCamera.Reset();
+	PreviousLensViewTarget.Reset();
+	ViewedLensEmitter.Reset();
+	SelectedLensSlot = INDEX_NONE;
+}
+
+void UFinalPuzzleInteractionComponent::ServerEndLensView_Implementation()
+{
+	ServerLensEmitter.Reset();
+	ServerLensPuzzle.Reset();
 }
 
 void UFinalPuzzleInteractionComponent::ServerBeginBoardView_Implementation(AFinalCrystalBoard* Board)
@@ -316,6 +550,24 @@ void UFinalPuzzleInteractionComponent::StopPower()
 void UFinalPuzzleInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (IsViewingLens())
+	{
+		const ALightEmitter* Emitter = ViewedLensEmitter.Get();
+		bool bCanContinue = false;
+		for (TActorIterator<AFinalPuzzleController> It(GetWorld()); It; ++It)
+		{
+			if (It->CanInteractWithLensEmitter(Emitter))
+			{
+				bCanContinue = true;
+				break;
+			}
+		}
+		if (!bCanContinue)
+		{
+			EndLensView();
+		}
+	}
+
 	APawn* Pawn = Cast<APawn>(GetOwner());
 	if (!Pawn || !Pawn->HasAuthority())
 	{
@@ -372,5 +624,6 @@ void UFinalPuzzleInteractionComponent::EndPlay(const EEndPlayReason::Type EndPla
 	{
 		CloseBoardViewLocal();
 	}
+	CloseLensViewLocal();
 	Super::EndPlay(EndPlayReason);
 }

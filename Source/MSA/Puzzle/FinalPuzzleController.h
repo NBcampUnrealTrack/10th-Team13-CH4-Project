@@ -63,6 +63,8 @@ public:
 	UFUNCTION(BlueprintPure, Category="Final Puzzle|Play")
 	AFinalCrystalBoard* GetMirrorBoard() const { return MirrorBoard; }
 	bool ContainsInteractionTarget(const AActor* Target) const;
+	bool CanInteractWithLensEmitter(const ALightEmitter* Emitter) const;
+	bool HasAllLensesInstalled() const;
 	void SetLightPower(APawn* Pawn, bool bPowered);
 	// 렌즈가 있으면 반환, 비어 있으면 가진 렌즈를 순서대로 장착
 	bool TryUseLensSlot(int32 Slot, class UInventoryComponent* Inventory);

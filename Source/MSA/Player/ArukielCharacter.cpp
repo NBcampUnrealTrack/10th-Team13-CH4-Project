@@ -29,7 +29,7 @@
 #include "../Puzzle/MagicPatternWidget.h"
 #include "../Puzzle/ConstellationChessBoard.h"
 #include "../Puzzle/ArrowBookshelfPuzzle.h"
-#include "../Puzzle/ReversedMessagePuzzle.h"
+#include "../Puzzle/ReversedMirrorMessagePuzzle.h"
 
 #include "MSA/Puzzle/LightMirror.h"
 #include "MSA/Inventory/InventoryComponent.h"
@@ -238,7 +238,7 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 		return;
 	}
 
-	if (bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingBoard())
+	if (bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingBoard() || FinalPuzzleInteraction->IsViewingLens())
 	{
 		return;
 	}
@@ -281,7 +281,9 @@ void AArukielCharacter::Move(const FInputActionValue& Value)
 void AArukielCharacter::MoveChessPiece(const FInputActionValue& Value)
 {
 	// 최종 퍼즐 격자판 탑뷰 이동
-	if (IsLocallyControlled() && FinalPuzzleInteraction->HandleBoardInput(Value.Get<FVector2D>()))
+	if (IsLocallyControlled() &&
+		(FinalPuzzleInteraction->HandleLensSelection(Value.Get<FVector2D>()) ||
+		 FinalPuzzleInteraction->HandleBoardInput(Value.Get<FVector2D>())))
 	{
 		return;
 	}
@@ -385,7 +387,7 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 		return;
 	}
 
-	if (bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingBoard())
+	if (bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingBoard() || FinalPuzzleInteraction->IsViewingLens())
 	{
 		return;
 	}
@@ -412,6 +414,12 @@ void AArukielCharacter::Interact() {
 	}
 
 	//최종 퍼즐 탑뷰 종료
+	if (FinalPuzzleInteraction->IsViewingLens())
+	{
+		FinalPuzzleInteraction->UseSelectedLensSlot();
+		return;
+	}
+
 	if (FinalPuzzleInteraction->IsViewingBoard())
 	{
 		FinalPuzzleInteraction->EndBoardView();
@@ -491,6 +499,17 @@ void AArukielCharacter::Interact() {
 	);
 
 	// 8. 감지된 액터 확인
+	if (!bHit)
+	{
+		HitResult.TraceStart = Start;
+		HitResult.TraceEnd = End;
+		if (FinalPuzzleInteraction->TryInteract(HitResult))
+		{
+			StopLightMagic();
+			return;
+		}
+	}
+
 	if (bHit && HitResult.GetActor()){
 
 		AActor* HitActor = HitResult.GetActor();
@@ -510,7 +529,7 @@ void AArukielCharacter::Interact() {
 		}
 
 		if (AReversedMessagePuzzle* ReversedPuzzle =
-			Cast<AReversedMessagePuzzle>(HitActor))
+			AReversedMirrorMessagePuzzle::FindInteractionTarget(GetWorld(), HitResult))
 		{
 			ServerInteractWithReversedPuzzle(ReversedPuzzle);
 			return;
@@ -667,7 +686,7 @@ void AArukielCharacter::Interact() {
 
 void AArukielCharacter::StartLightMagic(){
 
-	if (bIsInspecting || bIsControllingGlobe || bIsControllingChessBoard){
+	if (bIsInspecting || bIsControllingGlobe || bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingLens()){
 		return;
 	}
 
@@ -987,7 +1006,14 @@ void AArukielCharacter::UpdateInteractionPrompt()
 		bIsControllingGlobe ||
 		bIsControllingChessBoard;
 
-	if (!bIsBusy)
+	if (FinalPuzzleInteraction->IsViewingLens())
+	{
+		bShouldShow = true;
+		PromptText = FText::Format(
+			NSLOCTEXT("FinalPuzzle", "LensViewControls", "Slot {0}  |  A/D Select  |  E Attach/Remove  |  Esc Exit"),
+			FText::AsNumber(FinalPuzzleInteraction->GetSelectedLensSlot() + 1));
+	}
+	else if (!bIsBusy)
 	{
 		const FVector Start = FirstPersonCamera->GetComponentLocation();
 		const FVector End =
@@ -1056,6 +1082,7 @@ void AArukielCharacter::TogglePauseMenu()
 		CloseBookClue();
 		return;
 	}
+
 
 	OnPauseMenuRequested();
 }
@@ -1803,7 +1830,7 @@ void AArukielCharacter::ServerInteractWithReversedPuzzle_Implementation(
 	AReversedMessagePuzzle* Puzzle
 )
 {
-	if (!IsValid(Puzzle) || Puzzle->IsSolved() ||
+	if (!IsValid(Puzzle) ||
 		!FirstPersonCamera || !GetWorld())
 	{
 		return;
@@ -1834,20 +1861,21 @@ void AArukielCharacter::ServerInteractWithReversedPuzzle_Implementation(
 		End,
 		ECC_Visibility,
 		Params
-	) || Hit.GetActor() != Puzzle)
+	) || AReversedMirrorMessagePuzzle::FindInteractionTarget(GetWorld(), Hit) != Puzzle)
 	{
 		return;
 	}
 
 	const EPlayerWorld WorldRole = MSAState->GetPlayerWorld();
+	const AReversedMirrorMessagePuzzle* MiniPuzzle = Cast<AReversedMirrorMessagePuzzle>(Puzzle);
 
-	if (WorldRole == EPlayerWorld::Reality &&
-		Puzzle->IsRealityComponent(Hit.GetComponent()))
+	if (WorldRole == EPlayerWorld::Reality && (MiniPuzzle || !Puzzle->IsSolved()) &&
+		(MiniPuzzle ? MiniPuzzle->MatchesInteraction(Hit, true) : Puzzle->IsRealityComponent(Hit.GetComponent())))
 	{
 		ClientOpenReversedPuzzle(Puzzle, true);
 	}
-	else if (WorldRole == EPlayerWorld::Mirror &&
-		Puzzle->IsMirrorComponent(Hit.GetComponent()))
+	else if (WorldRole == EPlayerWorld::Mirror && !Puzzle->IsSolved() &&
+		(MiniPuzzle ? MiniPuzzle->MatchesInteraction(Hit, false) : Puzzle->IsMirrorComponent(Hit.GetComponent())))
 	{
 		ClientOpenReversedPuzzle(Puzzle, false);
 	}
@@ -1861,6 +1889,15 @@ void AArukielCharacter::ClientOpenReversedPuzzle_Implementation(
 	if (!IsLocallyControlled() || !IsValid(Puzzle))
 	{
 		return;
+	}
+
+	if (bShowClue)
+	{
+		if (const AReversedMirrorMessagePuzzle* MiniPuzzle = Cast<AReversedMirrorMessagePuzzle>(Puzzle))
+		{
+			MiniPuzzle->OpenClue(Cast<APlayerController>(GetController()));
+			return;
+		}
 	}
 
 	OnReversedPuzzleOpened(Puzzle, bShowClue);
@@ -1920,6 +1957,7 @@ void AArukielCharacter::ServerSubmitReversedAnswer_Implementation(
 	Params.AddIgnoredActor(this);
 
 	FHitResult Hit;
+	const AReversedMirrorMessagePuzzle* MiniPuzzle = Cast<AReversedMirrorMessagePuzzle>(Puzzle);
 
 	if (!GetWorld()->LineTraceSingleByChannel(
 		Hit,
@@ -1928,8 +1966,8 @@ void AArukielCharacter::ServerSubmitReversedAnswer_Implementation(
 		ECC_Visibility,
 		Params
 	) ||
-		Hit.GetActor() != Puzzle ||
-		!Puzzle->IsMirrorComponent(Hit.GetComponent()))
+		AReversedMirrorMessagePuzzle::FindInteractionTarget(GetWorld(), Hit) != Puzzle ||
+		!(MiniPuzzle ? MiniPuzzle->MatchesInteraction(Hit, false) : Puzzle->IsMirrorComponent(Hit.GetComponent())))
 	{
 		ClientReceiveReversedResult(Puzzle, false);
 		return;

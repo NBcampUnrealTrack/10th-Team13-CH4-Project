@@ -4,9 +4,11 @@
 #include "Components/ActorComponent.h"
 #include "FinalPuzzleInteractionComponent.generated.h"
 
+class ACameraActor;
 class AFinalPuzzleController;
 class AFinalCrystalBoard;
 class ALightEmitter;
+class IInputProcessor;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnFinalBoardViewChanged);
 
@@ -29,6 +31,12 @@ public:
 
 	void EndBoardView();
 
+	bool IsViewingLens() const { return LensCamera.IsValid(); }
+	bool HandleLensSelection(const FVector2D& Input);
+	void UseSelectedLensSlot();
+	void EndLensView();
+	int32 GetSelectedLensSlot() const { return SelectedLensSlot; }
+
 	// 탑뷰 WASD 한 칸 이동
 	bool HandleBoardInput(const FVector2D& Input);
 
@@ -46,6 +54,18 @@ public:
 	FOnFinalBoardViewChanged OnBoardViewEnded;
 
 private:
+	TWeakObjectPtr<ACameraActor> LensCamera;
+	TSharedPtr<IInputProcessor> LensExitInput;
+	TWeakObjectPtr<AActor> PreviousLensViewTarget;
+	TWeakObjectPtr<ALightEmitter> ViewedLensEmitter;
+	TWeakObjectPtr<ALightEmitter> ServerLensEmitter;
+	TWeakObjectPtr<AFinalPuzzleController> ServerLensPuzzle;
+	int32 SelectedLensSlot = INDEX_NONE;
+	int32 LensScreenDirection = 1;
+	FVector LensCameraOffset = FVector::ZeroVector;
+	void UpdateLensCamera();
+	void CloseLensViewLocal();
+
 	TWeakObjectPtr<AFinalCrystalBoard> ViewedBoard;
 	TWeakObjectPtr<AActor> PreviousViewTarget;
 	TWeakObjectPtr<AFinalCrystalBoard> ServerViewedBoard;
@@ -63,6 +83,9 @@ private:
 	UFUNCTION(Server, Reliable) void ServerEndBoardView();
 	UFUNCTION(Server, Reliable) void ServerMoveBoard(FIntPoint ScreenDelta);
 	UFUNCTION(Client, Reliable) void ClientRejectBoardView(AFinalCrystalBoard* Board);
-	UFUNCTION(Server, Reliable) void ServerUseLensSlot(ALightEmitter* Emitter);
+	UFUNCTION(Server, Reliable) void ServerBeginLensView(ALightEmitter* Emitter);
+	UFUNCTION(Client, Reliable) void ClientBeginLensView(ALightEmitter* Emitter, int32 Slot);
+	UFUNCTION(Server, Reliable) void ServerUseLensSlot(int32 Slot);
+	UFUNCTION(Server, Reliable) void ServerEndLensView();
 	UFUNCTION(Server, Reliable) void ServerLight(bool bPressed);
 };
