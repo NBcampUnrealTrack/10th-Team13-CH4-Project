@@ -1,18 +1,41 @@
 #include "MSARenderTargetMirror.h"
 
+#include "../Puzzle/FinalCrystalBoard.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "ConvexVolume.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetRenderingLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "SceneView.h"
 #include "UObject/Package.h"
+
+namespace
+{
+	bool IsMirrorInPlayerView(const APlayerController* PlayerController, const FBoxSphereBounds& MirrorBounds)
+	{
+		const ULocalPlayer* LocalPlayer = PlayerController ? PlayerController->GetLocalPlayer() : nullptr;
+		const UGameViewportClient* ViewportClient = LocalPlayer ? LocalPlayer->ViewportClient.Get() : nullptr;
+		FSceneViewProjectionData Projection;
+		if (!ViewportClient || !ViewportClient->Viewport || !LocalPlayer->GetProjectionData(ViewportClient->Viewport, Projection))
+		{
+			return false;
+		}
+
+		FConvexVolume ViewFrustum;
+		GetViewFrustumBounds(ViewFrustum, Projection.ComputeViewProjectionMatrix(), true);
+		return ViewFrustum.IntersectBox(MirrorBounds.Origin, MirrorBounds.BoxExtent);
+	}
+}
 
 AMSARenderTargetMirror::AMSARenderTargetMirror()
 {
@@ -40,25 +63,37 @@ void AMSARenderTargetMirror::BeginPlay()
 		SetActorTickEnabled(false);
 		return;
 	}
+	if (SurfaceReflectionMaterial)
+	{
+		Capture->bCaptureEveryFrame = false;
+		Capture->bCaptureOnMovement = false;
+		Capture->Deactivate();
+		SetupMirror();
+		SetActorTickEnabled(MirrorMID && IsValid(SurfaceReflectionBoard));
+		return;
+	}
 	const TCHAR* CommandLine = FCommandLine::Get();
 	const bool bBenchmarkRenderer = FParse::Param(CommandLine, TEXT("MSARoomBenchMeasure"));
 	const FString WorldPackage = GetWorld()->GetPackage()->GetName();
 	const FString NormalizedMap = UWorld::RemovePIEPrefix(WorldPackage);
 	FString BenchmarkRole;
-	FString Variant;
-	FParse::Value(CommandLine, TEXT("MSARoomBenchVariant="), Variant);
-	const bool bPresentation = !bBenchmarkRenderer
-		&& !FParse::Value(CommandLine, TEXT("MSARoomBenchRole="), BenchmarkRole)
-		&& Variant != TEXT("baseline")
-		&& NormalizedMap == TEXT("/Game/MainLevel/Maps/MainLevel_DecorStream_AB");
+	const bool bIsMainLevel = NormalizedMap == TEXT("/Game/MainLevel/Maps/MainLevel");
+	const bool bPresentation = bIsMainLevel && !bBenchmarkRenderer
+		&& !FParse::Value(CommandLine, TEXT("MSARoomBenchRole="), BenchmarkRole);
 	bBenchmarkAdaptiveCapture = bPresentation || (bBenchmarkRenderer && FParse::Param(CommandLine, TEXT("MSARoomBenchAdaptiveMirror")));
-	bBenchmarkCaptureDiagnostics = bBenchmarkRenderer && FParse::Param(CommandLine, TEXT("MSARoomBenchFinalMirrorView"));
+	bBenchmarkCaptureDiagnostics = FParse::Param(CommandLine, TEXT("MSAFinalMirrorCaptureDiagnostics"))
+		|| (bBenchmarkRenderer && FParse::Param(CommandLine, TEXT("MSARoomBenchFinalMirrorView")));
 	if (bBenchmarkAdaptiveCapture)
 	{
 		FParse::Value(CommandLine, TEXT("MSARoomBenchMirrorHz="), BenchmarkCaptureHz);
 		FParse::Value(CommandLine, TEXT("MSARoomBenchMirrorScaleCap="), BenchmarkCaptureScaleCap);
 		BenchmarkCaptureHz = FMath::Clamp(BenchmarkCaptureHz, 1.f, 120.f);
 		BenchmarkCaptureScaleCap = FMath::Clamp(BenchmarkCaptureScaleCap, 0.25f, 1.f);
+	}
+	if (bIsMainLevel)
+	{
+		// Skip dynamic shadow rendering in the reflection's separate view.
+		Capture->ShowFlags.SetDynamicShadows(false);
 	}
 	SetupMirror();
 	if (bBenchmarkCaptureDiagnostics || bPresentation)
@@ -72,7 +107,11 @@ void AMSARenderTargetMirror::BeginPlay()
 
 void AMSARenderTargetMirror::SetupMirror()
 {
-	if (!SurfaceActor || !MirrorMaterial)
+	if (MirrorMID)
+	{
+		return;
+	}
+	if (!SurfaceActor || (!MirrorMaterial && !SurfaceReflectionMaterial))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("%s: SurfaceActor or MirrorMaterial is not set"), *GetName());
 		return;
@@ -97,6 +136,12 @@ void AMSARenderTargetMirror::SetupMirror()
 		UE_LOG(LogTemp, Warning, TEXT("%s: material slot matching '%s' not found"), *GetName(), *SurfaceMaterialMatch);
 		return;
 	}
+	if (SurfaceReflectionMaterial)
+	{
+		MirrorMID = SurfaceMesh->CreateDynamicMaterialInstance(Slot, SurfaceReflectionMaterial);
+		UpdateSurfaceReflection();
+		return;
+	}
 	if (!RenderTarget)
 	{
 		EnsureRenderTargetSize(FIntPoint(1280, 720));
@@ -116,7 +161,10 @@ void AMSARenderTargetMirror::SetupMirror()
 
 void AMSARenderTargetMirror::SetViewportSize(int32 Width, int32 Height)
 {
-	EnsureRenderTargetSize(FIntPoint(Width, Height));
+	if (!SurfaceReflectionMaterial)
+	{
+		EnsureRenderTargetSize(FIntPoint(Width, Height));
+	}
 }
 
 void AMSARenderTargetMirror::EnsureRenderTargetSize(const FIntPoint& ViewportSize)
@@ -157,6 +205,11 @@ void AMSARenderTargetMirror::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	if (SurfaceReflectionMaterial)
+	{
+		UpdateSurfaceReflection();
+		return;
+	}
 	APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	if (!Cam)
 	{
@@ -166,16 +219,19 @@ void AMSARenderTargetMirror::Tick(float DeltaSeconds)
 	const double Distance = FVector::Dist(ViewLoc, GetActorLocation());
 	const bool bInRangeAndVisible = Distance <= MaxCaptureDistance && SurfaceMesh->WasRecentlyRendered(0.2f);
 	const bool bInFront = FVector::DotProduct(ViewLoc - GetActorLocation(), GetActorForwardVector()) > 0.0;
+	// A shadow pass can update WasRecentlyRendered even when the mirror is off screen.
+	const bool bInPlayerView = bInRangeAndVisible && IsMirrorInPlayerView(Cam->GetOwningPlayerController(), SurfaceMesh->Bounds);
 	const double Now = GetWorld()->GetRealTimeSeconds();
-	if (bBenchmarkCaptureDiagnostics && Now - LastCaptureReportTime >= 5.0)
+	if (bBenchmarkCaptureDiagnostics && Now - LastCaptureReportTime >= 1.0)
 	{
-		UE_LOG(LogTemp, Display, TEXT("MIRROR_BENCH sample actor=%s adaptive=%d captures=%llu interval_captures=%llu seconds=%.3f target=%dx%d distance_cm=%.2f in_range_visible=%d in_front=%d"),
+		UE_LOG(LogTemp, Display, TEXT("MIRROR_BENCH sample actor=%s adaptive=%d captures=%llu interval_captures=%llu seconds=%.3f target=%dx%d distance_cm=%.2f in_range_visible=%d in_front=%d in_player_view=%d dynamic_shadows=%d camera_yaw=%.2f"),
 			*GetPathName(), int32(bBenchmarkAdaptiveCapture), CaptureCount, CaptureCount - LastReportedCaptureCount,
-			Now - LastCaptureReportTime, RTSize.X, RTSize.Y, Distance, int32(bInRangeAndVisible), int32(bInFront));
+			Now - LastCaptureReportTime, RTSize.X, RTSize.Y, Distance, int32(bInRangeAndVisible), int32(bInFront),
+			int32(bInPlayerView), int32(Capture->ShowFlags.DynamicShadows), Cam->GetCameraRotation().Yaw);
 		LastCaptureReportTime = Now;
 		LastReportedCaptureCount = CaptureCount;
 	}
-	if (!bInRangeAndVisible || (bBenchmarkAdaptiveCapture && (!bInFront || Now < NextAutomaticCaptureTime)))
+	if (!bInPlayerView || (bBenchmarkAdaptiveCapture && (!bInFront || Now < NextAutomaticCaptureTime)))
 	{
 		return;
 	}
@@ -195,9 +251,41 @@ void AMSARenderTargetMirror::Tick(float DeltaSeconds)
 	}
 }
 
+void AMSARenderTargetMirror::UpdateSurfaceReflection()
+{
+	if (!MirrorMID)
+	{
+		return;
+	}
+
+	FLinearColor Color = FLinearColor::Transparent;
+	if (IsValid(SurfaceReflectionBoard))
+	{
+		const int32 Cell = SurfaceReflectionBoard->GetCurrentCell();
+		if (Cell != ReflectedCrystalCell)
+		{
+			const FBoxSphereBounds& Crystal = SurfaceReflectionBoard->GetCrystalMesh()->Bounds;
+			const FBoxSphereBounds& Stand = SurfaceReflectionBoard->GetCrystalStandMesh()->Bounds;
+			MirrorMID->SetVectorParameterValue(TEXT("ReflectionCrystalCenter"), FLinearColor(Crystal.Origin));
+			MirrorMID->SetVectorParameterValue(TEXT("ReflectionCrystalExtent"), FLinearColor(Crystal.BoxExtent));
+			MirrorMID->SetVectorParameterValue(TEXT("ReflectionStandCenter"), FLinearColor(Stand.Origin));
+			MirrorMID->SetVectorParameterValue(TEXT("ReflectionStandExtent"), FLinearColor(Stand.BoxExtent));
+			ReflectedCrystalCell = Cell;
+		}
+		const FFinalCrystalColorState State = SurfaceReflectionBoard->GetColorState();
+		Color = State.bVisible ? FLinearColor(State.Color.R, State.Color.G, State.Color.B, 2.f)
+			: FLinearColor(0.14f, 0.34f, 0.78f, 1.f);
+	}
+	if (!Color.Equals(ReflectedCrystalColor))
+	{
+		MirrorMID->SetVectorParameterValue(TEXT("ReflectionCrystalColor"), Color);
+		ReflectedCrystalColor = Color;
+	}
+}
+
 void AMSARenderTargetMirror::CaptureFromView(FVector ViewLocation, FRotator ViewRotation, float FOVDegrees)
 {
-	if (!Capture->TextureTarget)
+	if (SurfaceReflectionMaterial || !Capture->TextureTarget)
 	{
 		return;
 	}

@@ -8,18 +8,6 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
-#include "Misc/CommandLine.h"
-#include "Misc/Parse.h"
-
-namespace
-{
-    bool ShouldUseStreamedRoomMap()
-    {
-        FString Variant;
-        return !FParse::Value(FCommandLine::Get(), TEXT("MSARoomBenchVariant="), Variant)
-            || Variant == TEXT("stream");
-    }
-}
 
 AMSAGameMode::AMSAGameMode()
 {
@@ -44,7 +32,7 @@ void AMSAGameMode::HandleStartingNewPlayer_Implementation(
     const FString CurrentMap =
         UGameplayStatics::GetCurrentLevelName(this, true);
 
-    if (CurrentMap != TEXT("MainLevel") && CurrentMap != TEXT("MainLevel_DecorStream_AB"))
+    if (CurrentMap != TEXT("MainLevel"))
     {
         UE_LOG(
             LogTemp,
@@ -325,10 +313,9 @@ void AMSAGameMode::TryConfirmWorldRole(
 
     bTravelToMainStarted = true;
 
-    const TCHAR* DestinationMap = ShouldUseStreamedRoomMap()
-        ? TEXT("/Game/MainLevel/Maps/MainLevel_DecorStream_AB")
-        : TEXT("/Game/MainLevel/Maps/MainLevel");
-    const bool bTravelStarted = GetWorld()->ServerTravel(DestinationMap);
+    const bool bTravelStarted = GetWorld()->ServerTravel(
+        TEXT("/Game/MainLevel/Maps/MainLevel")
+    );
 
     if (!bTravelStarted)
     {

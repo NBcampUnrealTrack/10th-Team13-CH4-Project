@@ -24,8 +24,10 @@ foreach ($file in @(
     $project, $startup, $lamps,
     (Join-Path $projectRoot 'Plugins/PIETravelBench/PIETravelBench.uplugin'),
     (Join-Path $projectRoot 'Plugins/MSARoomBench/MSARoomBench.uplugin'),
-    (Join-Path $projectRoot 'Content/TestLevelFinal/L_Lobby_Perf_AB.umap'),
-    (Join-Path $projectRoot 'Content/MainLevel/Maps/MainLevel_DecorStream_AB.umap')
+    (Join-Path $projectRoot 'Content/TestLevelFinal/L_Lobby.umap'),
+    (Join-Path $projectRoot 'Content/MainLevel/Maps/MainLevel.umap'),
+    (Join-Path $projectRoot 'Content/MainLevel/Maps/MainLevel_Decor_Reality.umap'),
+    (Join-Path $projectRoot 'Content/MainLevel/Maps/MainLevel_Decor_Mirror.umap')
 )) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
         throw "The performance review checkout is missing $file. Run the launcher from its Tools/Performance folder."

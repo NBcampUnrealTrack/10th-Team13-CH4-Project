@@ -7,8 +7,8 @@ import unreal
 
 
 NEUTRAL = "/Engine/Maps/Entry"
-LOBBY = "/Game/TestLevelFinal/L_Lobby_Perf_AB"
-MAIN = "/Game/MainLevel/Maps/MainLevel_DecorStream_AB"
+LOBBY = "/Game/TestLevelFinal/L_Lobby"
+MAIN = "/Game/MainLevel/Maps/MainLevel"
 
 
 def package(world):
@@ -105,10 +105,11 @@ class Startup:
                 editor_world = self.editor.get_editor_world()
             command(editor_world, "net.AllowPIESeamlessTravel 1")
             if self.match_benchmark:
-                for setting in ("scalability 4", "r.ScreenPercentage 100", "r.DynamicRes.OperationMode 0",
+                for setting in ("scalability 4", "sg.GlobalIlluminationQuality 2", "sg.ShadowQuality 2",
+                                "r.ScreenPercentage 100", "r.DynamicRes.OperationMode 0",
                                 "r.Editor.Viewport.OverridePIEScreenPercentage 0", "r.VSync 0", "r.VSyncEditor 0", "t.MaxFPS 0"):
                     command(editor_world, setting)
-            command(editor_world, f"PIETravelBench.Start {LOBBY}.L_Lobby_Perf_AB")
+            command(editor_world, f"PIETravelBench.Start {LOBBY}.{LOBBY.rsplit('/', 1)[-1]}")
             self.started = now
             return
 

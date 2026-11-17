@@ -7,24 +7,10 @@
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerController.h"
 #include "OnlineSessionSettings.h"
-#include "Misc/CommandLine.h"
-#include "Misc/PackageName.h"
-#include "Misc/Parse.h"
 
 namespace
 {
-    FName GetLobbyMap()
-    {
-        const FString OptimizedLobby(TEXT("/Game/TestLevelFinal/L_Lobby_Perf_AB"));
-        FString Variant;
-        const bool bBaseline = FParse::Value(FCommandLine::Get(), TEXT("MSARoomBenchVariant="), Variant)
-            && Variant == TEXT("baseline");
-        if (!bBaseline && FPackageName::DoesPackageExist(OptimizedLobby))
-        {
-            return FName(*OptimizedLobby);
-        }
-        return FName(TEXT("/Game/TestLevelFinal/TestLevelFinal"));
-    }
+    const FName LobbyMap(TEXT("/Game/TestLevelFinal/L_Lobby"));
 }
 
 void UMSAFriendsGameInstance::Init()
@@ -208,7 +194,7 @@ void UMSAFriendsGameInstance::HandleCreateSessionComplete(
 
     UGameplayStatics::OpenLevel(
         this,
-        GetLobbyMap(),
+        LobbyMap,
         true,
         TEXT("listen")
     );
@@ -534,7 +520,7 @@ void UMSAFriendsGameInstance::ReturnToTestMap()
 
     UGameplayStatics::OpenLevel(
         this,
-        GetLobbyMap(),
+        LobbyMap,
         true,
         TEXT("")
     );

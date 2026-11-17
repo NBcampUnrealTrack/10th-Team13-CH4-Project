@@ -27,6 +27,9 @@
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "RHI.h"
+#include "SceneInterface.h"
+#include "SceneView.h"
+#include "SceneViewExtension.h"
 #include "UObject/Package.h"
 #include "UObject/UnrealType.h"
 
@@ -41,12 +44,16 @@ namespace
     const FVector FinalMirrorCameraLocation(6400.0, -4290.0, 150.0);
     const FRotator FinalMirrorCameraRotation(0.0, -90.0, 0.0);
     constexpr float FinalMirrorCameraFov = 82.f;
-    const TCHAR* BaselineMap = TEXT("/Game/MainLevel/Maps/MainLevel");
-    const TCHAR* StreamMap = TEXT("/Game/MainLevel/Maps/MainLevel_DecorStream_AB");
-    const TCHAR* RealityDecor = TEXT("/Game/MainLevel/Maps/MainLevel_Decor_Reality_AB");
-    const TCHAR* MirrorDecor = TEXT("/Game/MainLevel/Maps/MainLevel_Decor_Mirror_AB");
+    const TCHAR* MainMap = TEXT("/Game/MainLevel/Maps/MainLevel");
+    const TCHAR* RealityDecor = TEXT("/Game/MainLevel/Maps/MainLevel_Decor_Reality");
+    const TCHAR* MirrorDecor = TEXT("/Game/MainLevel/Maps/MainLevel_Decor_Mirror");
     constexpr const TCHAR* GIGroup = TEXT("sg.GlobalIlluminationQuality");
     constexpr const TCHAR* ShadowGroup = TEXT("sg.ShadowQuality");
+    const FName RoomLampTag(TEXT("ArukielRoomLamp"));
+    const FName RealityLampTag(TEXT("ArukielLamp.Reality"));
+    const FName MirrorLampTag(TEXT("ArukielLamp.Mirror"));
+    const FName FixtureLightTag(TEXT("ArukielFixtureLight"));
+    constexpr const TCHAR* LampReplacementTagPrefix = TEXT("ArukielLamp.Replaces.");
 
     enum class EPhase
     {
@@ -100,6 +107,37 @@ namespace
         return Variable ? Variable->GetInt() : INDEX_NONE;
     }
 
+    class FRoomMediumLightingView final : public FSceneViewExtensionBase
+    {
+    public:
+        explicit FRoomMediumLightingView(const FAutoRegister& AutoRegister)
+            : FSceneViewExtensionBase(AutoRegister)
+        {
+        }
+
+        void SetupViewFamily(FSceneViewFamily&) override {}
+        void BeginRenderViewFamily(FSceneViewFamily&) override {}
+
+        void SetupView(FSceneViewFamily& ViewFamily, FSceneView& View) override
+        {
+            if (IntCVar(GIGroup) != 1 || IntCVar(TEXT("r.Lumen.DiffuseIndirect.Allow")) != 0
+                || View.bIsSceneCapture || View.bIsReflectionCapture || View.bIsPlanarReflection)
+            {
+                return;
+            }
+            const UWorld* World = ViewFamily.Scene ? ViewFamily.Scene->GetWorld() : nullptr;
+            if (!World || UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) != MainMap)
+            {
+                return;
+            }
+
+            // Lift dark surfaces in Medium using the existing color grading pass.
+            FPostProcessSettings& Settings = View.FinalPostProcessSettings;
+            Settings.ColorGammaShadows.W *= 1.18;
+            Settings.AutoExposureBias += 0.28f;
+        }
+    };
+
     constexpr const TCHAR* QualityGroups[] = {
         TEXT("sg.ViewDistanceQuality"), TEXT("sg.AntiAliasingQuality"), ShadowGroup,
         GIGroup, TEXT("sg.ReflectionQuality"), TEXT("sg.PostProcessQuality"),
@@ -117,7 +155,7 @@ namespace
     struct FLampState
     {
         TArray<FLampTarget> Targets;
-        int32 OtherPointLightsBefore = 0;
+        int32 OtherLightsBefore = 0;
     };
 
     struct FPresentationWorldState
@@ -142,6 +180,12 @@ namespace
             && Lamp.bAffectsWorld && Lamp.Intensity > 0.0f;
     }
 
+    bool IsRoomLampFixture(const AActor& Actor)
+    {
+        return !Actor.GetIsReplicated() && Actor.ActorHasTag(RoomLampTag)
+            && Actor.ActorHasTag(RealityLampTag) != Actor.ActorHasTag(MirrorLampTag);
+    }
+
     void Console(UWorld& World, const TCHAR* Command)
     {
         GEngine->Exec(&World, Command, *GLog);
@@ -163,27 +207,30 @@ class FMSARoomBenchModule final : public IModuleInterface
 public:
     virtual void StartupModule() override
     {
+        if (!GUsingNullRHI && !IsRunningDedicatedServer())
+        {
+            MediumLightingView = FSceneViewExtensions::NewExtension<FRoomMediumLightingView>();
+        }
         const TCHAR* CommandLine = FCommandLine::Get();
         if (!FParse::Value(CommandLine, TEXT("MSARoomBenchRole="), RoleName))
         {
-            FParse::Value(CommandLine, TEXT("MSARoomBenchVariant="), Variant);
-            if (Variant == TEXT("baseline"))
-            {
-                return;
-            }
             bPresentation = true;
             Variant = TEXT("stream");
-            bStream = true;
             LampMode = TEXT("off");
             PresentationLampList = FPaths::ConvertRelativePathToFull(
                 FPaths::Combine(FPaths::ProjectDir(), TEXT("Tools/Performance/room_lamps.txt")));
-            FParse::Value(CommandLine, TEXT("MSARoomBenchLampList="), PresentationLampList);
+            bPresentationLampListOverridden = FParse::Value(CommandLine, TEXT("MSARoomBenchLampList="), PresentationLampList);
             TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FMSARoomBenchModule::Tick));
             Log(TEXT("PRESENTATION"), TEXT("stage=awaiting_local_role"));
             return;
         }
 
         FParse::Value(CommandLine, TEXT("MSARoomBenchVariant="), Variant);
+        if (Variant == TEXT("baseline"))
+        {
+            Finish(false, TEXT("Use the pre-promotion checkout for the baseline benchmark"));
+            return;
+        }
         FParse::Value(CommandLine, TEXT("MSARoomBenchId="), RunId);
         FParse::Value(CommandLine, TEXT("MSARoomBenchLampMode="), LampMode);
         if (!LampMode.IsEmpty())
@@ -202,7 +249,7 @@ public:
         bMeasure = FParse::Param(CommandLine, TEXT("MSARoomBenchMeasure"));
         bFinalMirrorView = FParse::Param(CommandLine, TEXT("MSARoomBenchFinalMirrorView"));
         if ((!RoleName.Equals(TEXT("Reality"), ESearchCase::IgnoreCase) && !RoleName.Equals(TEXT("Mirror"), ESearchCase::IgnoreCase))
-            || (Variant != TEXT("baseline") && Variant != TEXT("stream"))
+            || Variant != TEXT("stream")
             || Quality < 0 || Quality > 4 || GIQuality < 0 || GIQuality > 4 || ShadowQuality < 0 || ShadowQuality > 4
             || TargetWidth <= 0 || TargetHeight <= 0
             || (!LampMode.IsEmpty() && LampMode != TEXT("on") && LampMode != TEXT("off")))
@@ -212,7 +259,6 @@ public:
         }
         bReality = RoleName.Equals(TEXT("Reality"), ESearchCase::IgnoreCase);
         RoleValue = bReality ? 1 : 2;
-        bStream = Variant == TEXT("stream");
         if (bFinalMirrorView && (!bMeasure || bReality))
         {
             Finish(false, TEXT("Final mirror camera is only for the rendered Mirror client benchmark"));
@@ -238,6 +284,7 @@ public:
 
     virtual void ShutdownModule() override
     {
+        MediumLightingView.Reset();
         if (TickHandle.IsValid())
         {
             FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
@@ -316,22 +363,42 @@ private:
         return true;
     }
 
-    int32 CountOtherPointLights(const UWorld& World, const FLampState& Lamps) const
+    int32 CountOtherLights(const UWorld& World, const FLampState& Lamps) const
     {
-        int32 Count = 0;
+        TSet<const ULightComponent*> Targets;
+        for (const FLampTarget& Target : Lamps.Targets)
+        {
+            Targets.Add(Target.Component.Get());
+        }
+
+        TSet<const ULightComponent*> OtherLights;
         for (const AActor* Actor : World.PersistentLevel->Actors)
         {
-            if (Actor && Actor->GetClass() == APointLight::StaticClass())
+            if (!Actor)
+            {
+                continue;
+            }
+            if (Actor->GetClass() == APointLight::StaticClass())
             {
                 const ULightComponent* Light = CastChecked<APointLight>(Actor)->GetLightComponent();
-                if (Light && InScene(*Light) && !Lamps.Targets.ContainsByPredicate([Light](const FLampTarget& Target)
-                    { return Target.Component.Get() == Light; }))
+                if (Light && InScene(*Light) && !Targets.Contains(Light))
                 {
-                    ++Count;
+                    OtherLights.Add(Light);
+                }
+            }
+            if (IsRoomLampFixture(*Actor))
+            {
+                const TInlineComponentArray<ULightComponent*> FixtureLights(Actor);
+                for (const ULightComponent* Light : FixtureLights)
+                {
+                    if (Light->ComponentHasTag(FixtureLightTag) && InScene(*Light) && !Targets.Contains(Light))
+                    {
+                        OtherLights.Add(Light);
+                    }
                 }
             }
         }
-        return Count;
+        return OtherLights.Num();
     }
 
     bool ApplyLampMode(UWorld& World, FLampState& Lamps, FString& Failure, const TCHAR* LocalRole = nullptr)
@@ -341,17 +408,55 @@ private:
             return true;
         }
 
+        const bool bLocalReality = LocalRole ? FCString::Stricmp(LocalRole, TEXT("Reality")) == 0 : bReality;
+        const FName& OppositeLampTag = bLocalReality ? MirrorLampTag : RealityLampTag;
         TMap<FName, AActor*> Actors;
+        TSet<FName> ReplacedActors;
+        TSet<ULightComponent*> SeenLights;
+        TArray<FLampTarget> Targets;
         for (AActor* Actor : World.PersistentLevel->Actors)
         {
-            if (Actor)
+            if (!Actor)
             {
-                Actors.Add(Actor->GetFName(), Actor);
+                continue;
+            }
+            const FName ActorName = Actor->GetFName();
+            Actors.Add(ActorName, Actor);
+            if (!IsRoomLampFixture(*Actor) || !Actor->ActorHasTag(OppositeLampTag))
+            {
+                continue;
+            }
+
+            const int32 TargetCountBefore = Targets.Num();
+            const TInlineComponentArray<ULightComponent*> FixtureLights(Actor);
+            for (ULightComponent* Light : FixtureLights)
+            {
+                if (Light->ComponentHasTag(FixtureLightTag) && InScene(*Light) && !SeenLights.Contains(Light))
+                {
+                    SeenLights.Add(Light);
+                    Targets.Add({ActorName, Light->GetFName(), Light});
+                }
+            }
+            if (Targets.Num() > TargetCountBefore)
+            {
+                // A migrated fixture identifies the specific legacy lights it replaced.
+                for (const FName& Tag : Actor->Tags)
+                {
+                    FString OldActor = Tag.ToString();
+                    if (OldActor.RemoveFromStart(LampReplacementTagPrefix) && !OldActor.IsEmpty())
+                    {
+                        ReplacedActors.Add(FName(*OldActor));
+                    }
+                }
             }
         }
-        for (FLampTarget& Target : Lamps.Targets)
+        for (const FLampTarget& Target : Lamps.Targets)
         {
             AActor* Actor = Actors.FindRef(Target.ActorName);
+            if (!Actor && ReplacedActors.Contains(Target.ActorName))
+            {
+                continue;
+            }
             ULightComponent* Lamp = Actor && Actor->GetClass() == APointLight::StaticClass()
                 ? CastChecked<APointLight>(Actor)->GetLightComponent() : nullptr;
             if (!Lamp || Lamp->GetFName() != Target.ComponentName || !InScene(*Lamp) || Actor->GetIsReplicated())
@@ -360,10 +465,21 @@ private:
                     *Target.ActorName.ToString(), *Target.ComponentName.ToString());
                 return false;
             }
-            Target.Component = Lamp;
+            if (!SeenLights.Contains(Lamp))
+            {
+                SeenLights.Add(Lamp);
+                Targets.Add({Target.ActorName, Target.ComponentName, Lamp});
+            }
         }
 
-        Lamps.OtherPointLightsBefore = CountOtherPointLights(World, Lamps);
+        if (Targets.IsEmpty())
+        {
+            Failure = TEXT("no active opposite-room fixture lights or native point lights were found");
+            return false;
+        }
+
+        Lamps.Targets = MoveTemp(Targets);
+        Lamps.OtherLightsBefore = CountOtherLights(World, Lamps);
         if (LampMode == TEXT("off"))
         {
             for (const FLampTarget& Target : Lamps.Targets)
@@ -391,7 +507,7 @@ private:
                 return false;
             }
         }
-        return Lamps.Targets.IsEmpty() || CountOtherPointLights(World, Lamps) == Lamps.OtherPointLightsBefore;
+        return Lamps.Targets.IsEmpty() || CountOtherLights(World, Lamps) == Lamps.OtherLightsBefore;
     }
 
     void DescribeLampStates(const TCHAR* Stage, const UWorld& World, const FLampState& Lamps, bool bEach,
@@ -416,7 +532,7 @@ private:
             }
         }
         FString Detail = FString::Printf(TEXT("stage=%s mode=%s selected=%d enabled_before=%d enabled=%d untouched_before=%d untouched=%d"),
-            Stage, *LampMode, Lamps.Targets.Num(), Lamps.Targets.Num(), Active, Lamps.OtherPointLightsBefore, CountOtherPointLights(World, Lamps));
+            Stage, *LampMode, Lamps.Targets.Num(), Lamps.Targets.Num(), Active, Lamps.OtherLightsBefore, CountOtherLights(World, Lamps));
         if (bPresentation)
         {
             Detail += TEXT(" ") + DescribeWorld(World);
@@ -426,7 +542,7 @@ private:
 
     bool CurrentPawnReady(const UWorld& World, const APlayerController& Controller) const
     {
-        return World.GetPackage()->GetName() == (bStream ? StreamMap : BaselineMap)
+        return World.GetPackage()->GetName() == MainMap
             && GetPlayerWorldRole(Controller) == RoleValue && IsValid(Controller.GetPawn());
     }
 
@@ -506,10 +622,6 @@ private:
 
     bool RoomReady(const UWorld& World) const
     {
-        if (!bStream)
-        {
-            return true;
-        }
         const ULevelStreamingDynamic* Local = LocalDecor.Get();
         if (bMeasure && (!Local || !Local->IsLevelLoaded() || !Local->IsLevelVisible()))
         {
@@ -532,7 +644,7 @@ private:
     bool RequestLocalRoom(UWorld& World, bool bForReality, TWeakObjectPtr<ULevelStreamingDynamic>& Decor,
                           const TCHAR* LocalRole = nullptr)
     {
-        if (!bStream || (!bMeasure && !bPresentation))
+        if (!bMeasure && !bPresentation)
         {
             return true;
         }
@@ -567,18 +679,6 @@ private:
         }
     }
 
-    void UpdatePresentationQuality()
-    {
-        for (const TCHAR* Group : {GIGroup, ShadowGroup})
-        {
-            IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Group);
-            if (Variable && Variable->GetInt() > 2)
-            {
-                Variable->SetWithCurrentPriority(2);
-            }
-        }
-    }
-
     void PresentLocalRole(UWorld& World, int64 LocalRole, FPresentationWorldState& State)
     {
         const bool bLocalReality = LocalRole == 1;
@@ -598,7 +698,8 @@ private:
             const bool bRequestedRoom = RequestLocalRoom(World, bLocalReality, State.LocalDecor, LocalRoleName);
 
             FString Failure;
-            const bool bAppliedLamps = ReadLampList(PresentationLampList, LocalRoleName, State.Lamps, Failure)
+            const bool bUseFixtureTagsOnly = !bPresentationLampListOverridden && !IFileManager::Get().FileExists(*PresentationLampList);
+            const bool bAppliedLamps = (bUseFixtureTagsOnly || ReadLampList(PresentationLampList, LocalRoleName, State.Lamps, Failure))
                 && ApplyLampMode(World, State.Lamps, Failure, LocalRoleName);
             if (!bAppliedLamps)
             {
@@ -628,7 +729,7 @@ private:
             int32(Decor->IsLevelLoaded()), int32(bOtherLoaded)), LocalRoleName);
     }
 
-    bool TickPresentations(double Now)
+    bool TickPresentations()
     {
         if (!GEngine || GUsingNullRHI)
         {
@@ -641,7 +742,7 @@ private:
             UWorld* World = Context.World();
             if (!World || (Context.WorldType != EWorldType::Game && Context.WorldType != EWorldType::PIE)
                 || !World->HasBegunPlay() || !World->PersistentLevel
-                || UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) != StreamMap)
+                || UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) != MainMap)
             {
                 continue;
             }
@@ -664,11 +765,6 @@ private:
                 continue;
             }
 
-            if (Now >= NextPresentationQualityCheck)
-            {
-                UpdatePresentationQuality();
-                NextPresentationQualityCheck = Now + 1.0;
-            }
             PresentLocalRole(*World, LocalRole, PresentationWorlds.FindOrAdd(Key));
         }
         for (auto Iterator = PresentationWorlds.CreateIterator(); Iterator; ++Iterator)
@@ -727,7 +823,7 @@ private:
         const double Elapsed = Now - PhaseStart;
         if (bPresentation)
         {
-            return TickPresentations(Now);
+            return TickPresentations();
         }
         UWorld* World = FindGameWorld();
         APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
@@ -887,6 +983,7 @@ private:
         return true;
     }
 
+    TSharedPtr<FRoomMediumLightingView, ESPMode::ThreadSafe> MediumLightingView;
     FTSTicker::FDelegateHandle TickHandle;
     TWeakObjectPtr<ULevelStreamingDynamic> LocalDecor;
     TMap<TWeakObjectPtr<UWorld>, FPresentationWorldState> PresentationWorlds;
@@ -900,7 +997,6 @@ private:
     double BootTime = 0;
     double PhaseStart = 0;
     double WarmStart = 0;
-    double NextPresentationQualityCheck = 0;
     uint8 RoleValue = 0;
     int32 Quality = 1;
     int32 GIQuality = 1;
@@ -908,10 +1004,10 @@ private:
     int32 TargetWidth = 1920;
     int32 TargetHeight = 1080;
     bool bReality = false;
-    bool bStream = false;
     bool bMeasure = false;
     bool bFinalMirrorView = false;
     bool bPresentation = false;
+    bool bPresentationLampListOverridden = false;
 };
 
 IMPLEMENT_MODULE(FMSARoomBenchModule, MSARoomBench)

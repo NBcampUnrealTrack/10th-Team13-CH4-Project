@@ -68,6 +68,8 @@ public:
 	void SetObservedColor(bool bVisible, const FLinearColor& Color);
 
 	UCameraComponent* GetTopViewCamera() const { return TopViewCamera; }
+	const UStaticMeshComponent* GetCrystalMesh() const { return ReceiverMesh; }
+	const UStaticMeshComponent* GetCrystalStandMesh() const { return CrystalStandMesh; }
 
 protected:
 	virtual void BeginPlay() override;
