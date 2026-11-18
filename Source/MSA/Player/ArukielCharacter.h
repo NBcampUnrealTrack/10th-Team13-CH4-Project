@@ -6,6 +6,7 @@
 #include "../Puzzle/ArrowBookshelfPuzzle.h"
 #include "ArukielCharacter.generated.h"
 
+class ACameraActor;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
@@ -291,6 +292,12 @@ private:
 
 	// 같은 회전 입력을 매 프레임 보내지 않기 위한 값
 	float LastSentEmitterTurnInput = 0.f;
+	float EmitterTurnInput = 0.f;
+
+	TWeakObjectPtr<ACameraActor> PrecisionAimCamera;
+	TWeakObjectPtr<AActor> PreviousPrecisionViewTarget;
+	void UpdatePrecisionAimView();
+	void ClosePrecisionAimView();
 
 	UFUNCTION(Client, Reliable)
 	void ClientRejectEmitterControl(ALightEmitter* Emitter);
@@ -340,6 +347,7 @@ private:
 	TWeakObjectPtr<ALightMirror> ControlledMirror;
 	TWeakObjectPtr<ALightMirror> ServerControlledMirror;
 	FVector2D LastSentMirrorInput = FVector2D::ZeroVector;
+	FVector2D MirrorTurnInput = FVector2D::ZeroVector;
 
 	void SendMirrorInput(const FVector2D& Input);
 
