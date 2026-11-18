@@ -1,4 +1,5 @@
 #include "MSAGameMode.h"
+#include "Cinematics/IntroSequenceDirector.h"
 #include "Puzzle/FinalPuzzleController.h"
 #include "MSAPlayerState.h"
 #include "GameFramework/PlayerController.h"
@@ -39,6 +40,12 @@ void AMSAGameMode::HandleStartingNewPlayer_Implementation(
             Log,
             TEXT("Waiting for world role selection.")
         );
+        return;
+    }
+
+    if (AIntroSequenceDirector::IsMainIntroBlocking(GetWorld()))
+    {
+        UE_LOG(LogTemp, Log, TEXT("Waiting for the MainLevel intro before spawning the real player."));
         return;
     }
 
@@ -145,6 +152,11 @@ void AMSAGameMode::TrySwapRoles(
     APlayerController* RequestingPlayer
 )
 {
+    if (bTravelToMainStarted || UGameplayStatics::GetCurrentLevelName(this, true) != TEXT("L_Lobby"))
+    {
+        return;
+    }
+
     if (!RequestingPlayer || !GameState)
     {
         return;
@@ -229,6 +241,11 @@ void AMSAGameMode::TryConfirmWorldRole(
     EPlayerWorld DesiredWorld
 )
 {
+    if (bTravelToMainStarted || UGameplayStatics::GetCurrentLevelName(this, true) != TEXT("L_Lobby"))
+    {
+        return;
+    }
+
     UE_LOG(
         LogTemp,
         Warning,
@@ -314,7 +331,7 @@ void AMSAGameMode::TryConfirmWorldRole(
     bTravelToMainStarted = true;
 
     const bool bTravelStarted = GetWorld()->ServerTravel(
-        TEXT("/Game/MainLevel/Maps/MainLevel")
+        TEXT("/Game/MainLevel/Maps/MainLevel?PlayIntro=1?PlaySpawnTour=1")
     );
 
     if (!bTravelStarted)
@@ -324,7 +341,7 @@ void AMSAGameMode::TryConfirmWorldRole(
         UE_LOG(
             LogTemp,
             Error,
-            TEXT("Failed to start travel to MainLevel.")
+            TEXT("Failed to start travel to the intro.")
         );
     }
 }

@@ -159,6 +159,7 @@ protected:
 	void OnRotationSoundChanged(bool bShouldPlay);
 
 private:
+  friend class UConstellationGlobeVFXComponent;
   //문양 데이터에서 실제 별의 월드 위치를 계산
   FVector GetStarWorldPosition(int32 StarIndex) const;
 
