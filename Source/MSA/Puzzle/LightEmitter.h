@@ -66,6 +66,7 @@ public:
 	// M4 이후 최종 퍼즐 영사기로 전환
 	void EnterFinalPuzzleMode(bool bMirrorSide);
 	void LinkFinalAim(ALightEmitter* OtherEmitter, bool bReverseYaw);
+	UArrowComponent* GetBeamOrigin() const { return BeamOrigin.Get(); }
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Light|Final Puzzle")
 	TObjectPtr<class USphereComponent> FinalLightInput;
 protected:

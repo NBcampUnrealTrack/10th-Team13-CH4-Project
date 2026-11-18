@@ -1,7 +1,9 @@
 #include "ArukielCharacter.h"
 #include "../Puzzle/FinalPuzzleInteractionComponent.h"
 
+#include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/ArrowComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "EnhancedInputComponent.h"
@@ -211,6 +213,8 @@ void AArukielCharacter::Tick(float DeltaTime)
 	if (!IsLocallyControlled()){
 		return;
 	}
+
+	UpdatePrecisionAimView();
 
 	if (bIsControllingChessBoard && !ControlledChessBoard.IsValid())
 	{
@@ -805,6 +809,7 @@ void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
 
 void AArukielCharacter::StopEmitterControl()
 {
+	ClosePrecisionAimView();
 	if (HasAuthority())
 	{
 		// 서버에서는 캐릭터 제거 시에도 영사기 입력 정리
@@ -816,6 +821,7 @@ void AArukielCharacter::StopEmitterControl()
 	}
 
 	ControlledEmitter.Reset();
+	EmitterTurnInput = 0.f;
 	LastSentEmitterTurnInput = 0.f;
 }
 
@@ -863,6 +869,7 @@ void AArukielCharacter::StopInspect()
 
 void AArukielCharacter::StopMirrorControl()
 {
+	ClosePrecisionAimView();
 	if (HasAuthority())
 	{
 		ServerEndMirrorControl_Implementation();
@@ -873,19 +880,21 @@ void AArukielCharacter::StopMirrorControl()
 	}
 
 	ControlledMirror.Reset();
+	MirrorTurnInput = FVector2D::ZeroVector;
 	LastSentMirrorInput = FVector2D::ZeroVector;
 }
 
 void AArukielCharacter::ClientBeginMirrorControl_Implementation(ALightMirror* Mirror)
 {
 	if (!IsValid(Mirror) || bIsInspecting || bIsControllingGlobe ||
-		bIsControllingChessBoard || ControlledEmitter.IsValid() || FinalPuzzleInteraction->IsViewingBoard())
+		bIsControllingChessBoard || ControlledEmitter.IsValid() || FinalPuzzleInteraction->IsViewingBoard() || FinalPuzzleInteraction->IsViewingLens())
 	{
 		ServerEndMirrorControl();
 		return;
 	}
 
 	ControlledMirror = Mirror;
+	MirrorTurnInput = FVector2D::ZeroVector;
 	LastSentMirrorInput = FVector2D::ZeroVector;
 	GetCharacterMovement()->StopMovementImmediately();
 	ConsumeMovementInputVector();
@@ -893,10 +902,17 @@ void AArukielCharacter::ClientBeginMirrorControl_Implementation(ALightMirror* Mi
 
 void AArukielCharacter::SendMirrorInput(const FVector2D& Input)
 {
-	if (!LastSentMirrorInput.Equals(Input))
+	if (!IsLocallyControlled() || !ControlledMirror.IsValid())
 	{
-		LastSentMirrorInput = Input;
-		ServerSetMirrorInput(Input);
+		return;
+	}
+
+	MirrorTurnInput = Input;
+	const FVector2D ScaledInput = PrecisionAimCamera.IsValid() ? Input * 0.25 : Input;
+	if (!LastSentMirrorInput.Equals(ScaledInput))
+	{
+		LastSentMirrorInput = ScaledInput;
+		ServerSetMirrorInput(ScaledInput);
 	}
 }
 
@@ -1279,26 +1295,107 @@ void AArukielCharacter::ServerEndEmitterControl_Implementation()
 	ServerControlledEmitter.Reset();
 }
 
+void AArukielCharacter::UpdatePrecisionAimView()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ALightEmitter* Emitter = ControlledEmitter.Get();
+	ALightMirror* Mirror = ControlledMirror.Get();
+	const bool bMirrorView = IsValid(Mirror) && Mirror->IsMirrorAttached();
+	const bool bWantsPrecision = PC && (IsValid(Emitter) || bMirrorView) &&
+		(PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift));
+	if (!bWantsPrecision)
+	{
+		if (PrecisionAimCamera.IsValid())
+		{
+			ClosePrecisionAimView();
+			SendEmitterTurnInput(EmitterTurnInput);
+			SendMirrorInput(MirrorTurnInput);
+		}
+		return;
+	}
+
+	ACameraActor* ExistingCamera = PrecisionAimCamera.Get();
+	UArrowComponent* BeamOrigin = nullptr;
+	FVector Location;
+	FRotator Rotation;
+	if (bMirrorView)
+	{
+		FVector RayOrigin, RayDirection;
+		Mirror->GetPrecisionViewRay(RayOrigin, RayDirection);
+
+		Location = RayOrigin + RayDirection * 65.0 + FVector::UpVector * 25.0;
+		Rotation = RayDirection.Rotation();
+		if (ExistingCamera)
+		{
+			ExistingCamera->SetActorLocationAndRotation(Location, Rotation);
+			return;
+		}
+	}
+	else
+	{
+		BeamOrigin = Emitter->GetBeamOrigin();
+		if (ExistingCamera || !IsValid(BeamOrigin))
+		{
+			return;
+		}
+
+		Location = BeamOrigin->GetComponentLocation()
+			- BeamOrigin->GetForwardVector() * 150.0 + BeamOrigin->GetUpVector() * 30.0;
+		Rotation = BeamOrigin->GetComponentRotation();
+	}
+
+	ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(Location, Rotation);
+	if (!Camera)
+	{
+		return;
+	}
+
+	if (BeamOrigin)
+	{
+		Camera->AttachToComponent(BeamOrigin, FAttachmentTransformRules::KeepWorldTransform);
+	}
+	Camera->GetCameraComponent()->SetFieldOfView(35.f);
+	PreviousPrecisionViewTarget = PC->GetViewTarget();
+	PrecisionAimCamera = Camera;
+	PC->SetViewTargetWithBlend(Camera, 0.2f);
+	SendEmitterTurnInput(EmitterTurnInput);
+	SendMirrorInput(MirrorTurnInput);
+}
+
+void AArukielCharacter::ClosePrecisionAimView()
+{
+	if (ACameraActor* Camera = PrecisionAimCamera.Get())
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			if (PC->GetViewTarget() == Camera)
+			{
+				AActor* PreviousTarget = PreviousPrecisionViewTarget.Get();
+				PC->SetViewTarget(PreviousTarget ? PreviousTarget : this);
+			}
+		}
+		Camera->Destroy();
+	}
+	PrecisionAimCamera.Reset();
+	PreviousPrecisionViewTarget.Reset();
+}
+
 void AArukielCharacter::SendEmitterTurnInput(float Value)
 {
-	if (!IsLocallyControlled() || !ControlledEmitter.IsValid() ||
-		!FMath::IsFinite(Value))
+	if (!IsLocallyControlled() || !ControlledEmitter.IsValid() || !FMath::IsFinite(Value))
 	{
 		return;
 	}
 
-	const float ClampedValue = FMath::Clamp(Value, -1.f, 1.f);
-
-	if (FMath::IsNearlyEqual(
-		LastSentEmitterTurnInput,
-		ClampedValue
-	))
+	EmitterTurnInput = FMath::Clamp(Value, -1.f, 1.f);
+	const float ScaledInput = PrecisionAimCamera.IsValid() ? EmitterTurnInput * 0.25f : EmitterTurnInput;
+	if (FMath::IsNearlyEqual(LastSentEmitterTurnInput, ScaledInput))
 	{
 		return;
 	}
 
-	LastSentEmitterTurnInput = ClampedValue;
-	ServerSetEmitterTurnInput(ClampedValue);
+	LastSentEmitterTurnInput = ScaledInput;
+	ServerSetEmitterTurnInput(ScaledInput);
 }
 
 void AArukielCharacter::ClientRejectEmitterControl_Implementation(
@@ -1307,7 +1404,9 @@ void AArukielCharacter::ClientRejectEmitterControl_Implementation(
 {
 	if (ControlledEmitter.Get() == Emitter)
 	{
+		ClosePrecisionAimView();
 		ControlledEmitter.Reset();
+		EmitterTurnInput = 0.f;
 		LastSentEmitterTurnInput = 0.f;
 
 		UE_LOG(

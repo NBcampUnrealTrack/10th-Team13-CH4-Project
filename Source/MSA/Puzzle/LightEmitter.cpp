@@ -514,7 +514,7 @@ void ALightEmitter::UpdateBeam()
 
 		FVector ReflectedDirection = FVector::ZeroVector;
 
-		if (const ALightMirror* Mirror = Cast<ALightMirror>(Hit.GetActor()))
+		if (ALightMirror* Mirror = Cast<ALightMirror>(Hit.GetActor()))
 		{
 			//실제 거울판에 맞았을 때만 계산
 			if (!Mirror->IsMirrorSurface(Hit.GetComponent()))
@@ -528,6 +528,7 @@ void ALightEmitter::UpdateBeam()
 			{
 				break;
 			}
+			Mirror->RecordReflection(Hit.ImpactPoint, ReflectedDirection);
 			PathMirrors.Add(Mirror);
 		}
 		else if (Cast<AConstellationGlobe>(Hit.GetActor()))

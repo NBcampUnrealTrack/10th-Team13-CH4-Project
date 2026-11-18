@@ -89,6 +89,29 @@ bool ALightMirror::CalculateReflection(const FVector& IncomingDirection, const F
   return true;
 }
 
+void ALightMirror::RecordReflection(const FVector& Origin, const FVector& Direction)
+{
+  if (LastReflectionFrame != GFrameCounter)
+  {
+    ReflectedRayOrigin = Origin;
+    ReflectedRayDirection = Direction;
+    LastReflectionFrame = GFrameCounter;
+  }
+}
+
+void ALightMirror::GetPrecisionViewRay(FVector& OutOrigin, FVector& OutDirection) const
+{
+  if (LastReflectionFrame <= GFrameCounter && GFrameCounter - LastReflectionFrame <= 1)
+  {
+    OutOrigin = ReflectedRayOrigin;
+    OutDirection = ReflectedRayDirection;
+    return;
+  }
+
+  OutOrigin = MirrorMesh->Bounds.Origin;
+  OutDirection = MirrorPivot->GetForwardVector();
+}
+
 void ALightMirror::Tick(float DeltaTime)
 {
   Super::Tick(DeltaTime);

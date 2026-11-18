@@ -40,6 +40,8 @@ public:
 	//현재 거울판이 장착 되어있는지 확인
 	bool IsMirrorAttached() const { return bMirrorAttached; }
 	void SetMirrorAttached(bool bAttached);
+	void RecordReflection(const FVector& Origin, const FVector& Direction);
+	void GetPrecisionViewRay(FVector& OutOrigin, FVector& OutDirection) const;
 
 protected:
 	//거울 액터의 위치와 회전 기준
@@ -89,6 +91,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mirror")
 	TObjectPtr<USceneComponent> YawPivot;
 private:
+	FVector ReflectedRayOrigin = FVector::ZeroVector;
+	FVector ReflectedRayDirection = FVector::ZeroVector;
+	uint64 LastReflectionFrame = MAX_uint64;
+
 	UPROPERTY(VisibleAnywhere, Category = "Mirror|Collision")
 	TObjectPtr<UBoxComponent> StandPawnCollision;
 
