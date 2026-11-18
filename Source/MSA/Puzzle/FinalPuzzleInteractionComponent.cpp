@@ -547,6 +547,48 @@ void UFinalPuzzleInteractionComponent::StopPower()
 	PoweredPuzzle.Reset();
 }
 
+// 테스트용 아이템 지급
+#if WITH_EDITOR
+bool UFinalPuzzleInteractionComponent::TryGiveTestLenses()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !GetWorld() ||
+		GetWorld()->WorldType != EWorldType::PIE || !IsPlayerWorld(true))
+	{
+		return false;
+	}
+
+	UInventoryComponent* Inventory = GetOwner()->FindComponentByClass<UInventoryComponent>();
+	if (!Inventory)
+	{
+		return false;
+	}
+
+	TArray<FName, TInlineAllocator<3>> MissingLenses;
+	for (const EFinalLensType Lens : {EFinalLensType::Star, EFinalLensType::Moon, EFinalLensType::Sun})
+	{
+		const FName Item = AFinalPuzzleController::GetLensItemId(Lens);
+		if (!Inventory->HasItem(Item))
+		{
+			MissingLenses.Add(Item);
+		}
+	}
+
+	if (MissingLenses.Num() + Inventory->GetItemCount() > Inventory->MaxSlots)
+	{
+		return false;
+	}
+
+	for (const FName Item : MissingLenses)
+	{
+		if (!Inventory->AddItem(Item))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+#endif
+
 void UFinalPuzzleInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -586,20 +628,10 @@ void UFinalPuzzleInteractionComponent::TickComponent(float DeltaTime, ELevelTick
 		}
 #if WITH_EDITOR
 		// 시험 맵 PIE 전용 렌즈 지급
-		if (!bTestLensesProvided && It->bProvideTestLenses && GetWorld()->WorldType == EWorldType::PIE && IsPlayerWorld(true))
+		// 테스트용 아이템 지급
+		if (!bTestLensesProvided && It->bProvideTestLenses)
 		{
-			if (UInventoryComponent* Inventory = Pawn->FindComponentByClass<UInventoryComponent>())
-			{
-				for (EFinalLensType Lens : {EFinalLensType::Star, EFinalLensType::Moon, EFinalLensType::Sun})
-				{
-					const FName Item = AFinalPuzzleController::GetLensItemId(Lens);
-					if (!Inventory->HasItem(Item))
-					{
-						Inventory->AddItem(Item);
-					}
-				}
-				bTestLensesProvided = true;
-			}
+			bTestLensesProvided = TryGiveTestLenses();
 		}
 #endif
 	}

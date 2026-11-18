@@ -93,6 +93,16 @@ void AFinalPuzzleController::OnRep_FinalModeActive()
 	// 현실 영사기는 현실, 거울 영사기는 거울 플레이어가 조작
 	if (SourceEmitter) SourceEmitter->EnterFinalPuzzleMode(true);
 	if (LensEmitter) LensEmitter->EnterFinalPuzzleMode(false);
+	if (HasAuthority() && IsValid(SourceEmitter) && IsValid(LensEmitter) && HasValidBoards())
+	{
+		// Match each emitter's yaw to the same logical board column.
+		const FVector RealityColumnAxis = RealityBoard->GetActorTransform().TransformVector(FVector::ForwardVector);
+		const FVector MirrorColumnAxis = MirrorBoard->GetActorTransform().TransformVector(FVector::ForwardVector);
+		const double RealitySide = FVector::DotProduct(RealityColumnAxis, LensEmitter->GetActorRightVector());
+		const double MirrorSide = FVector::DotProduct(MirrorColumnAxis, SourceEmitter->GetActorRightVector());
+		const bool bReverseYaw = RealitySide * MirrorSide * (bReverseColumns ? -1.0 : 1.0) < 0.0;
+		LensEmitter->LinkFinalAim(SourceEmitter, bReverseYaw);
+	}
 	// 거울 플레이어 빛 마법 입력부
 	if (SourceEmitter) SourceEmitter->FinalLightInput->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	// M1 튜토리얼 수광기가 최종 빛 길을 막지 않게(이 영사기들을 튜토리얼 광원으로 쓰는 수광기만)
@@ -137,7 +147,7 @@ void AFinalPuzzleController::RefreshPuzzle()
 		}
 		const FFinalLensRule* Rule = FindLensRule(SingleLens);
 		bMatches = HasValidConfiguration() && bBoardsMatch && Rule && Count == 1 &&
-			PuzzlePhase == EFinalPuzzlePhase::Inspection &&
+			!IsPuzzleSolved() &&
 			GFrameCounter > LastLensChangeFrame && RealityBoard->HasUpdatedLightSample() &&
 			RealityBoard->GetCurrentCell() == Rule->Cell &&
 			(!bUseLinkedLightInput || bLinkedLightPowered) &&
@@ -186,7 +196,6 @@ void AFinalPuzzleController::RefreshPuzzle()
 	if (bProgressChanged)
 	{
 		OnRep_Progress();
-		// 세 색을 모두 찾으면 조립 단계로
 		TryBeginFinalAssembly();
 	}
 }

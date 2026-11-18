@@ -15,10 +15,12 @@ namespace
 {
   constexpr int32 GridSize = 4;
   constexpr int32 DotCount = GridSize * GridSize;
-  constexpr double HitRadius = 18.0;
+  constexpr double HitRadius = 22.0;
+  constexpr double MaxDotSpacing = 116.0;
 
   const FLinearColor TrailColor(0.0f, 0.85f, 1.0f);
   const FLinearColor StartColor(1.0f, 0.68f, 0.12f);
+  const FLinearColor EndColor(0.48f, 1.0f, 0.62f);
 }
 
 TSharedRef<SWidget> UMagicPatternWidget::RebuildWidget()
@@ -113,7 +115,7 @@ FVector2D UMagicPatternWidget::GetDotCenter(
   const FVector2D Size = Geometry.GetLocalSize();
 
   //작은 화면에서도 점판이 화면 안에 들어오도록 간격을 조절
-  const double Spacing = FMath::Min(76.0, FMath::Min(Size.X, Size.Y) / 5.0);
+  const double Spacing = FMath::Min(MaxDotSpacing, FMath::Min(Size.X, Size.Y) / 5.0);
   const int32 Row = Node / GridSize;
   const int32 Column = Node % GridSize;
   const double Middle = (GridSize - 1) * 0.5;
@@ -180,12 +182,7 @@ void UMagicPatternWidget::AddDotsAlongSegment(
   for (const FDotHit& Hit : Hits)
   {
     EnteredNodes.Add(Hit.Node);
-  }
-
-  for (const FDotHit& Hit : Hits)
-  {
-      EnteredNodes.Add(Hit.Node);
-      OnNodeConnected();
+    OnNodeConnected();
   }
 }
 
@@ -329,12 +326,22 @@ int32 UMagicPatternWidget::NativePaint(
       }, FLinearColor(0.0f, 0.85f, 1.0f, 0.35f), 2.0f);
   }
 
+  int32 StartNode = INDEX_NONE;
+  int32 EndNode = INDEX_NONE;
+  const AMagicPatternBoard* Board = TargetBoard.Get();
+  if (!Board || !Board->GetPatternEndpoints(StartNode, EndNode))
+  {
+    StartNode = EndNode = INDEX_NONE;
+  }
+
   for (int32 Node = 0; Node < DotCount; ++Node)
   {
     const FVector2D Center = GetDotCenter(Geometry, Node);
-    const bool bIsStart = !EnteredNodes.IsEmpty() && EnteredNodes[0] == Node;
-    const FLinearColor Color = bIsStart ? StartColor
+    const bool bIsStart = StartNode == Node;
+    const bool bIsEnd = EndNode == Node;
+    const FLinearColor Color = bIsStart ? StartColor : bIsEnd ? EndColor
       : (EnteredNodes.Contains(Node) ? TrailColor : FLinearColor::White);
+    const double DotRadius = (bIsStart || bIsEnd) ? 8.0 : 5.0;
 
     //텍스처 없이도 원형 점이 보이도록 함
     TArray<FVector2f> Circle;
@@ -343,10 +350,24 @@ int32 UMagicPatternWidget::NativePaint(
       const double Angle = 2.0 * PI * Step / 20.0;
       Circle.Add(FVector2f(Center + FVector2D(
         FMath::Cos(Angle), FMath::Sin(Angle)
-      ) * 5.0));
+      ) * DotRadius));
     }
 
     DrawLine(LineLayer + 1, MoveTemp(Circle), Color, 3.0f);
+
+    if (bIsStart || bIsEnd)
+    {
+      const FText Label = bIsStart
+        ? NSLOCTEXT("MagicPattern", "PathStart", "\uC2DC\uC791")
+        : NSLOCTEXT("MagicPattern", "PathEnd", "\uB05D");
+      const FVector2D Position = Center + FVector2D(bIsStart ? -13.0 : -7.0, -30.0);
+      FSlateDrawElement::MakeText(
+        DrawElements, LineLayer + 2,
+        Geometry.ToPaintGeometry(FVector2f(48.0f, 20.0f),
+          FSlateLayoutTransform(FVector2f(Position))),
+        Label, FCoreStyle::GetDefaultFontStyle("Bold", 14),
+        ESlateDrawEffect::None, Color);
+    }
   }
 
   if (!SubmissionFeedback.IsEmpty())
@@ -364,7 +385,7 @@ int32 UMagicPatternWidget::NativePaint(
     return LineLayer + 2;
   }
 
-  return LineLayer + 1;
+  return LineLayer + 2;
 }
 
 void UMagicPatternWidget::HandleSubmissionResult(

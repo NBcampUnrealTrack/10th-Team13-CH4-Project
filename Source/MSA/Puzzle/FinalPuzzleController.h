@@ -46,6 +46,7 @@ public:
 	bool bUseLinkedLightInput = false;
 	// 전용 PIE 맵에서만 시험 렌즈 지급
 	UPROPERTY(EditInstanceOnly, Category="Final Puzzle|Test")
+	// 테스트용 아이템 지급
 	bool bProvideTestLenses = false;
 	UFUNCTION(BlueprintPure, Category="Final Puzzle|Play")
 	bool IsLinkedLightPowered() const { return bLinkedLightPowered; }

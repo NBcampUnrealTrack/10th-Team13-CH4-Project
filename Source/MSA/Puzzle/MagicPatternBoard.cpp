@@ -41,6 +41,18 @@ bool AMagicPatternBoard::CanInteract() const
   return bIsUnlocked && !bIsSolved;
 }
 
+bool AMagicPatternBoard::GetPatternEndpoints(int32& OutStart, int32& OutEnd) const
+{
+    if (AnswerNodes.Num() < 2)
+    {
+        return false;
+    }
+
+    OutStart = AnswerNodes[0];
+    OutEnd = AnswerNodes.Last();
+    return OutStart != OutEnd;
+}
+
 bool AMagicPatternBoard::SubmitPattern(const TArray<int32>& EnteredNodes)
 {
   if (!HasAuthority())
