@@ -77,14 +77,6 @@ void ALightReceiver::SetLightSource(AActor* Source, bool bReceiving)
 
     bIsActive = bNewActive;
 
-    UE_LOG(
-        LogTemp,
-        Log,
-        TEXT("%s: Receiver %s"),
-        *GetName(),
-        bIsActive ? TEXT("Activated") : TEXT("Deactivated")
-    );
-
     // 기존 빛 활성화 연출 유지
     RefreshMirrorHint();
     OnActivationChanged(bIsActive);
@@ -101,14 +93,6 @@ void ALightReceiver::GetLifetimeReplicatedProps(
 
 void ALightReceiver::OnRep_IsActive()
 {
-    UE_LOG(
-        LogTemp,
-        Log,
-        TEXT("%s: replicated receiver state = %s"),
-        *GetName(),
-        bIsActive ? TEXT("Active") : TEXT("Inactive")
-    );
-
     RefreshMirrorHint();
     OnActivationChanged(bIsActive);
 }

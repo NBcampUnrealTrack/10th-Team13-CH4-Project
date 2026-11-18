@@ -110,7 +110,6 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	ULocalPlayer* LocalPlayer = LocalController ? LocalController->GetLocalPlayer() : nullptr;
 	if (!EnhancedInput || !LocalPlayer || !PlayerMappingContext || !MoveAction || !LookAction)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("ArukielCharacter: local Enhanced Input or player input assets are missing."));
 		return;
 	}
 
@@ -412,14 +411,6 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 }
 
 void AArukielCharacter::Interact() {
-
-	UE_LOG(LogTemp, Warning,
-		TEXT("INTERACT | Actor=%s | Local=%d | Role=%d | BookOpen=%d"),
-		*GetName(),
-		IsLocallyControlled() ? 1 : 0,
-		(int32)GetLocalRole(),
-		bIsBookClueOpen ? 1 : 0);
-
 	// 책 UI가 열려 있다면 E키로 닫기
 	if (bIsBookClueOpen)
 	{
@@ -549,10 +540,6 @@ void AArukielCharacter::Interact() {
 			ServerInteractWithBookshelf(Puzzle);
 			return;
 		}
-
-		//E가 어느 부품에 맞았는지 확인 (테스트용)
-		UE_LOG(LogTemp, Warning, TEXT("Hit Actor: %s / Component: %s"),
-			*GetNameSafe(HitActor), *GetNameSafe(HitResult.GetComponent()));
 
 		// 1. 영사기인지 확인
 		if (ALightEmitter* Emitter = Cast<ALightEmitter>(HitActor)){
@@ -687,9 +674,6 @@ void AArukielCharacter::Interact() {
 			return;
 		}
 	}
-	else{
-		UE_LOG(LogTemp, Warning, TEXT("No Actor Hit"));
-	}
 }
 
 void AArukielCharacter::StartLightMagic(){
@@ -712,8 +696,6 @@ void AArukielCharacter::StartLightMagic(){
 	}
 
 	OnLightMagicAnimationStarted();
-
-	UE_LOG(LogTemp, Warning, TEXT("Light Magic Started!"));
 }
 
 void AArukielCharacter::StopLightMagic(){
@@ -730,16 +712,9 @@ void AArukielCharacter::StopLightMagic(){
 	}
 	bIsLightMagicActive = false;
 
-	if (AActor* PreviousActor = PreviousLightHitActor.Get()){
-		
-		UE_LOG(LogTemp, Warning, TEXT("Light Exit: %s"), *PreviousActor->GetName());
-	}
-
 	PreviousLightHitActor.Reset();
 
 	OnLightMagicAnimationStopped();
-
-	UE_LOG(LogTemp, Warning, TEXT("Light Magic Stopped!"));
 }
 
 void AArukielCharacter::CheckLightMagicHit(){
@@ -773,16 +748,6 @@ void AArukielCharacter::CheckLightMagicHit(){
 		return;
 	}
 
-	// 이전 액터에서 빛이 벗어남
-	if (PreviousActor){
-		UE_LOG(LogTemp, Warning, TEXT("Light Exit: %s"), *PreviousActor->GetName());
-	}
-
-	// 새로운 액터에 빛이 닿음
-	if (CurrentHitActor){
-		UE_LOG(LogTemp, Warning, TEXT("Light Enter: %s"), *CurrentHitActor->GetName());
-	}
-
 	if (ALightEmitter* Emitter = Cast<ALightEmitter>(CurrentHitActor))
 	{
 		ServerChargeTutorialEmitter(Emitter);
@@ -812,8 +777,6 @@ void AArukielCharacter::ServerChargeTutorialEmitter_Implementation(ALightEmitter
 		Emitter->ChargeFromLightMagic();
 		return;
 	}
-	UE_LOG(LogTemp, Log, TEXT("M1 light magic: server trace hit %s, expected %s"),
-		*GetNameSafe(Hit.GetActor()), *GetNameSafe(Emitter));
 }
 
 void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
@@ -865,13 +828,8 @@ void AArukielCharacter::StartInspect(){
 
 	bIsInspecting = true;
 
-	UE_LOG(LogTemp, Warning, TEXT("Inspect Mode Started!"));
-
 	// 현재 조사 대상 확인
 	if (AActor* InspectActor = CurrentInspectActor.Get()){
-
-		UE_LOG(LogTemp, Warning, TEXT("Inspect Target: %s"), *InspectActor->GetName());
-
 		// 블루프린트에 조사 시작 알림
 		OnInspectStarted(InspectActor);
 	}
@@ -891,8 +849,6 @@ void AArukielCharacter::StopInspect()
 
 	// 블루프린트에 조사 종료 알림
 	OnInspectEnded();
-
-	UE_LOG(LogTemp, Warning, TEXT("Inspect Mode Stopped!"));
 }
 
 void AArukielCharacter::StopMirrorControl()
@@ -1145,8 +1101,6 @@ void AArukielCharacter::UpdateInteractionPrompt()
 
 void AArukielCharacter::TogglePauseMenu()
 {
-	UE_LOG(LogTemp, Warning, TEXT("ESC INPUT DETECTED!"));
-
 	if (!IsLocallyControlled())
 	{
 		return;
@@ -1212,12 +1166,6 @@ void AArukielCharacter::ServerBeginEmitterControl_Implementation(
 		Params
 	) || Hit.GetActor() != Emitter)
 	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Emitter control rejected: target is out of reach or blocked.")
-		);
-
 		ClientRejectEmitterControl(Emitter);
 		return;
 	}
@@ -1246,15 +1194,7 @@ void AArukielCharacter::ServerBeginEmitterControl_Implementation(
 
 	ServerControlledEmitter = Emitter;
 	Emitter->BeginControl();
-
-	UE_LOG(
-		LogTemp,
-		Log,
-		TEXT("Server: emitter control started.")
-	);
 }
-
-
 
 void AArukielCharacter::ClientOpenTutorialPuzzle_Implementation(ALightEmitter* Emitter)
 {
@@ -1446,12 +1386,6 @@ void AArukielCharacter::ClientRejectEmitterControl_Implementation(
 		ControlledEmitter.Reset();
 		EmitterTurnInput = 0.f;
 		LastSentEmitterTurnInput = 0.f;
-
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Emitter control was rejected by the server.")
-		);
 	}
 }
 
@@ -1493,12 +1427,6 @@ void AArukielCharacter::ServerBeginGlobeControl_Implementation(
 		Params
 	) || Hit.GetActor() != Globe)
 	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Globe control rejected: target is out of reach or blocked.")
-		);
-
 		ClientRejectGlobeControl(Globe);
 		return;
 	}
@@ -1507,8 +1435,6 @@ void AArukielCharacter::ServerBeginGlobeControl_Implementation(
 
 	ServerControlledGlobe = Globe;
 	Globe->BeginControl();
-
-	UE_LOG(LogTemp, Log, TEXT("Server: globe control started."));
 }
 
 void AArukielCharacter::ServerSetGlobeRotationInput_Implementation(
@@ -1565,12 +1491,6 @@ void AArukielCharacter::ClientRejectGlobeControl_Implementation(
 	if (ControlledGlobe.Get() == Globe)
 	{
 		StopGlobeControl();
-
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Globe control was rejected by the server.")
-		);
 	}
 }
 
@@ -1647,19 +1567,9 @@ void AArukielCharacter::ServerSubmitMagicPattern_Implementation(
 				: End;
 			FActorSpawnParameters SpawnParams;
 			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-			if (!GetWorld()->SpawnActor<APickupItem>(RewardClass, SpawnLocation, FRotator::ZeroRotator, SpawnParams))
-			{
-				UE_LOG(LogTemp, Warning, TEXT("Magic pattern: failed to spawn mirror reward."));
-			}
+			GetWorld()->SpawnActor<APickupItem>(RewardClass, SpawnLocation, FRotator::ZeroRotator, SpawnParams);
 		}
 	}
-
-	UE_LOG(
-		LogTemp,
-		Log,
-		TEXT("Server: magic pattern submission = %s"),
-		bSuccess ? TEXT("Success") : TEXT("Failed")
-	);
 
 	ClientReceiveMagicPatternResult(Board, bSuccess);
 }
@@ -1757,14 +1667,6 @@ void AArukielCharacter::ServerInteractWithBookshelf_Implementation(
 		// 책 이외의 기존 상호작용 메시지는 유지
 		ClientReceiveBookshelfMessage(Message);
 	}
-	else
-	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Bookshelf interaction rejected: invalid component or world.")
-		);
-	}
 }
 
 void AArukielCharacter::ClientReceiveBookshelfMessage_Implementation(
@@ -1776,14 +1678,6 @@ void AArukielCharacter::ClientReceiveBookshelfMessage_Implementation(
 		return;
 	}
 
-	UE_LOG(
-		LogTemp,
-		Log,
-		TEXT("Bookshelf message [%s]: %s"),
-		*GetName(),
-		*Message
-	);
-
 	OnBookshelfMessage(Message);
 }
 
@@ -1794,15 +1688,7 @@ void AArukielCharacter::ClientOpenBookshelfClue_Implementation(FName BookTag)
 		return;
 	}
 
-	UE_LOG(LogTemp, Warning,
-		TEXT("Bookshelf Clue Opened: %s"),
-		*BookTag.ToString());
-
 	bIsBookClueOpen = true;
-
-	UE_LOG(LogTemp, Warning,
-		TEXT("CLIENT BOOK STATE = %s"),
-		bIsBookClueOpen ? TEXT("TRUE") : TEXT("FALSE"));
 
 	OnBookshelfClueOpened(BookTag);
 }
@@ -1816,12 +1702,6 @@ void AArukielCharacter::ClientOpenBookshelfInput_Implementation(
 	{
 		return;
 	}
-
-	UE_LOG(
-		LogTemp,
-		Log,
-		TEXT("Bookshelf input UI requested.")
-	);
 
 	OnBookshelfOpened(Puzzle, EPlayerWorld::Mirror);
 }
@@ -1901,13 +1781,8 @@ bool AArukielCharacter::GrantPuzzleReward(FName ItemID){
 
 	// 인벤토리에 보상 추가
 	if (!Inventory->AddItem(ItemID)){
-
-		UE_LOG(LogTemp, Warning, TEXT("[PuzzleReward] Failed to add: %s"), *ItemID.ToString());
-
 		return false;
 	}
-
-	UE_LOG(LogTemp, Log, TEXT("[PuzzleReward] Granted: %s"), *ItemID.ToString());
 
 	return true;
 }
@@ -1936,12 +1811,6 @@ void AArukielCharacter::ServerSubmitBookshelfInput_Implementation(
 		MSAState->GetPlayerWorld() != EPlayerWorld::Mirror ||
 		Input.Num() != 4)
 	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Bookshelf submission rejected: invalid state or input.")
-		);
-
 		ClientReceiveBookshelfResult(Puzzle, false);
 		return;
 	}
@@ -1977,24 +1846,11 @@ void AArukielCharacter::ServerSubmitBookshelfInput_Implementation(
 		Hit.GetActor() != Puzzle ||
 		!Puzzle->IsInputComponent(Hit.GetComponent()))
 	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Bookshelf submission rejected: input area is out of reach or blocked.")
-		);
-
 		ClientReceiveBookshelfResult(Puzzle, false);
 		return;
 	}
 
 	const bool bSuccess = Puzzle->SubmitSequence(Input);
-
-	UE_LOG(
-		LogTemp,
-		Log,
-		TEXT("Server: bookshelf submission = %s"),
-		bSuccess ? TEXT("Success") : TEXT("Failed")
-	);
 
 	ClientReceiveBookshelfResult(Puzzle, bSuccess);
 }
@@ -2008,13 +1864,6 @@ void AArukielCharacter::ClientReceiveBookshelfResult_Implementation(
 	{
 		return;
 	}
-
-	UE_LOG(
-		LogTemp,
-		Log,
-		TEXT("Bookshelf result received: %s"),
-		bSuccess ? TEXT("Success") : TEXT("Failed")
-	);
 
 	OnBookshelfInputResult(Puzzle, bSuccess);
 }
@@ -2180,13 +2029,6 @@ void AArukielCharacter::ClientReceiveReversedResult_Implementation(
 	{
 		return;
 	}
-
-	UE_LOG(
-		LogTemp,
-		Log,
-		TEXT("Reversed puzzle result: %s"),
-		bSuccess ? TEXT("Success") : TEXT("Failed")
-	);
 
 	OnReversedPuzzleResult(Puzzle, bSuccess);
 }

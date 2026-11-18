@@ -100,10 +100,6 @@ void AReversedMirrorMessagePuzzle::BeginPlay()
 		{
 			Book = FindNearestProp(GetWorld(), TEXT("SM_MP03_OpenBook_Blank"), Lectern->GetActorLocation(), 150.0);
 		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("%s: BOOK puzzle lectern is missing."), *GetName());
-		}
 		AlignBox(RealityInteractionBox, Lectern.Get(), 12.0);
 	}
 	AlignBox(MirrorInteractionBox, Cabinet.Get(), 8.0);
@@ -132,7 +128,6 @@ void AReversedMirrorMessagePuzzle::BeginPlay()
 	else
 	{
 		MirrorInteractionBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		UE_LOG(LogTemp, Warning, TEXT("%s: place the BOOK puzzle near its cabinet and drawer."), *GetName());
 	}
 
 	if (IsSolved())

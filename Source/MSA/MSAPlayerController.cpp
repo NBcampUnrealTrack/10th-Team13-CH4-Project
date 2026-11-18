@@ -129,13 +129,9 @@ void AMSAPlayerController::ServerGiveTestLenses_Implementation()
     APawn* PlayerPawn = GetPawn();
     UFinalPuzzleInteractionComponent* Interaction = PlayerPawn
         ? PlayerPawn->FindComponentByClass<UFinalPuzzleInteractionComponent>() : nullptr;
-    if (Interaction && Interaction->TryGiveTestLenses())
+    if (Interaction)
     {
-        ClientMessage(TEXT("Test lenses ready: Star, Moon, Sun."));
-    }
-    else
-    {
-        ClientMessage(TEXT("GiveTestLenses requires a Reality player with enough free inventory slots."));
+        Interaction->TryGiveTestLenses();
     }
 #endif
 }

@@ -402,12 +402,6 @@ void UMagicPatternWidget::HandleSubmissionResult(
 
     bSubmissionPending = false;
     OnPatternResult(bSuccess);
-    UE_LOG(
-        LogTemp,
-        Log,
-        TEXT("Magic pattern result received: %s"),
-        bSuccess ? TEXT("Success") : TEXT("Failed")
-    );
 
     if (!bSuccess)
     {

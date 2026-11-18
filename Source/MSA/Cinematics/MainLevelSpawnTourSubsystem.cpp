@@ -15,8 +15,6 @@
 #include "MSA/MSAPlayerState.h"
 #include "MSA/Player/ArukielCharacter.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogMainLevelSpawnTour, Log, All);
-
 namespace
 {
 constexpr float FramesPerSecond = 24.0f;
@@ -260,8 +258,6 @@ void UMainLevelSpawnTourSubsystem::BeginTour(APlayerController& Controller, AAru
     Controller.SetShowMouseCursor(false);
     UpdateCamera(Tour, 0.0f);
     Controller.SetViewTarget(Camera);
-
-    UE_LOG(LogMainLevelSpawnTour, Log, TEXT("Spawn tour started: %s"), bMirror ? TEXT("Mirror") : TEXT("Reality"));
 }
 
 void UMainLevelSpawnTourSubsystem::UpdateCamera(const FTour& Tour, float DeltaTime) const
@@ -371,8 +367,6 @@ void UMainLevelSpawnTourSubsystem::FinishTour(const FTour& Tour, bool bCompleted
     {
         Camera->Destroy();
     }
-    UE_LOG(LogMainLevelSpawnTour, Log, TEXT("Spawn tour %s: %s"),
-        bCompleted ? TEXT("finished") : TEXT("interrupted"), Tour.bMirror ? TEXT("Mirror") : TEXT("Reality"));
 }
 
 void UMainLevelSpawnTourSubsystem::Deinitialize()

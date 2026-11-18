@@ -152,19 +152,6 @@ void AFinalPuzzleController::RefreshPuzzle()
 			RealityBoard->GetCurrentCell() == Rule->Cell &&
 			(!bUseLinkedLightInput || bLinkedLightPowered) &&
 			RealityBoard->IsReceivingFrom(bUseLinkedLightInput ? LensEmitter.Get() : SourceEmitter.Get());
-		// 색 판정 조건 기록(바뀔 때만): 초록·파랑이 안 뜰 때 어느 조건이 빠졌는지 확인용
-		if (Count == 1 && HasValidBoards())
-		{
-			const FString Line = FString::Printf(TEXT("lens=%d cell=%d need=%d light=%d powered=%d phase=%d match=%d"),
-				static_cast<int32>(SingleLens), RealityBoard->GetCurrentCell(), Rule ? Rule->Cell : -1,
-				RealityBoard->IsReceivingFrom(bUseLinkedLightInput ? LensEmitter.Get() : SourceEmitter.Get()),
-				bLinkedLightPowered, static_cast<int32>(PuzzlePhase), bMatches);
-			if (Line != LastInspectLog)
-			{
-				LastInspectLog = Line;
-				UE_LOG(LogTemp, Log, TEXT("[FinalPuzzle] %s"), *Line);
-			}
-		}
 		if (bMatches)
 		{
 			ObservedColor = Rule->Color;
@@ -337,7 +324,6 @@ bool AFinalPuzzleController::TrySubmitFinalCombination()
 	if (!HasAuthority() || !HasValidConfiguration() || IsPuzzleSolved() ||
 		GFrameCounter <= LastLensChangeFrame || LensSlots != FinalLensOrder ||
 		(bUseLinkedLightInput && !bLinkedLightPowered) || !ReceivesFrom(FinalMirror, LensEmitter)) return false;
-	UE_LOG(LogTemp, Log, TEXT("[FinalPuzzle] solved"));
 	SetPuzzlePhase(EFinalPuzzlePhase::Solved);
 	return true;
 }

@@ -108,7 +108,6 @@ void ALightEmitter::BeginPlay()
 			});
 		if (!Mesh)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("%s: Missing lens slot component %s"), *GetName(), *SlotName.ToString());
 			LensSlots.Reset();
 			return;
 		}
@@ -118,8 +117,6 @@ void ALightEmitter::BeginPlay()
 			UStaticMesh* DefaultMesh = LoadObject<UStaticMesh>(nullptr, DefaultLensMeshPaths[Slot]);
 			if (!DefaultMesh || !(*Mesh)->SetStaticMesh(DefaultMesh))
 			{
-				UE_LOG(LogTemp, Warning, TEXT("%s: Could not set default lens mesh for %s"),
-					*GetName(), *SlotName.ToString());
 				LensSlots.Reset();
 				return;
 			}

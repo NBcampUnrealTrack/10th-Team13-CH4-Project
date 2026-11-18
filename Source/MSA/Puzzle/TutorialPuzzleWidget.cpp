@@ -1,7 +1,6 @@
 #include "TutorialPuzzleWidget.h"
 
 #include "Components/Button.h"
-#include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "LightEmitter.h"
@@ -87,12 +86,6 @@ void UTutorialPuzzleWidget::ShowResult(bool bCorrect)
 	if (bCorrect)
 	{
 		Close();
-	}
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(INDEX_NONE, 2.0f,
-			bCorrect ? FColor::Green : FColor::Red,
-			bCorrect ? TEXT("Tutorial solved!") : TEXT("Wrong symbol. Try again."));
 	}
 }
 

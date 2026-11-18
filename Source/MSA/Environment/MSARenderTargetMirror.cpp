@@ -96,7 +96,7 @@ void AMSARenderTargetMirror::BeginPlay()
 		Capture->ShowFlags.SetDynamicShadows(false);
 	}
 	SetupMirror();
-	if (bBenchmarkCaptureDiagnostics || bPresentation)
+	if (bBenchmarkCaptureDiagnostics)
 	{
 		UE_LOG(LogTemp, Display, TEXT("MIRROR_BENCH setup actor=%s adaptive=%d cap_hz=%.3f scale_cap=%.3f authored_scale=%.3f target=%dx%d surface=%s world=%s normalized_map=%s"),
 			*GetPathName(), int32(bBenchmarkAdaptiveCapture), bBenchmarkAdaptiveCapture ? BenchmarkCaptureHz : 0.f,
@@ -113,7 +113,6 @@ void AMSARenderTargetMirror::SetupMirror()
 	}
 	if (!SurfaceActor || (!MirrorMaterial && !SurfaceReflectionMaterial))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("%s: SurfaceActor or MirrorMaterial is not set"), *GetName());
 		return;
 	}
 	SurfaceMesh = SurfaceActor->FindComponentByClass<UStaticMeshComponent>();
@@ -133,7 +132,6 @@ void AMSARenderTargetMirror::SetupMirror()
 	}
 	if (Slot == INDEX_NONE)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("%s: material slot matching '%s' not found"), *GetName(), *SurfaceMaterialMatch);
 		return;
 	}
 	if (SurfaceReflectionMaterial)
