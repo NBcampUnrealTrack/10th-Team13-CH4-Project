@@ -18,6 +18,7 @@ public:
 	void Unlock();
 
 	bool CanInteract() const;
+	bool GetPatternEndpoints(int32& OutStart, int32& OutEnd) const;
 
 	//점 번호 순서대로 검사
 	UFUNCTION(BlueprintCallable, Category = "Magic Pattern")

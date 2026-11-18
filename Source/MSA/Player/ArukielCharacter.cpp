@@ -1492,6 +1492,30 @@ void AArukielCharacter::ServerSubmitMagicPattern_Implementation(
 	}
 
 	const bool bSuccess = Board->SubmitPattern(EnteredNodes);
+	if (bSuccess && !GrantPuzzleReward(FName(TEXT("Mirror"))))
+	{
+		const TSubclassOf<APickupItem> RewardClass = LoadClass<APickupItem>(
+			nullptr, TEXT("/Game/Player/BP_PickupItem_Mirror.BP_PickupItem_Mirror_C"));
+		if (RewardClass)
+		{
+			const FVector Start = FirstPersonCamera->GetComponentLocation();
+			const FVector Forward = GetBaseAimRotation().Vector();
+			const FVector End = Start + Forward * 80.0;
+			FCollisionQueryParams Params;
+			Params.AddIgnoredActor(this);
+			FHitResult Hit;
+			const bool bBlocked = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+			const FVector SpawnLocation = bBlocked
+				? Start + Forward * FMath::Max(0.0, static_cast<double>(Hit.Distance) - 15.0)
+				: End;
+			FActorSpawnParameters SpawnParams;
+			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			if (!GetWorld()->SpawnActor<APickupItem>(RewardClass, SpawnLocation, FRotator::ZeroRotator, SpawnParams))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Magic pattern: failed to spawn mirror reward."));
+			}
+		}
+	}
 
 	UE_LOG(
 		LogTemp,
