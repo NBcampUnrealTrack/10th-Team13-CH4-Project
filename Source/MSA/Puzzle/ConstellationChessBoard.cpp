@@ -167,6 +167,18 @@ void AConstellationChessBoard::ActivatePattern(FName PatternId)
 	ForceNetUpdate();
 }
 
+FName AConstellationChessBoard::GetActivePatternId() const
+{
+    const AConstellationChessBoard* Board = GetStateBoard();
+    return Board ? Board->PuzzleState.PatternId : NAME_None;
+}
+
+TArray<FIntPoint> AConstellationChessBoard::GetAnswerCells(FName PatternId)
+{
+    const TArray<FIntPoint>* Path = FindAnswerPath(PatternId);
+    return Path ? *Path : TArray<FIntPoint>();
+}
+
 bool AConstellationChessBoard::IsSolved() const
 {
 	const AConstellationChessBoard* StateBoard = GetStateBoard();

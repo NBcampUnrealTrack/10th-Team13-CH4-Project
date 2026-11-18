@@ -4,11 +4,17 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
+#include "../Puzzle/ConstellationChessBoard.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/World.h"
+#include "UObject/ConstructorHelpers.h"
 
 AMSAHintBookshelf::AMSAHintBookshelf()
 {
 	bReplicates = true;
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.2f;
 
 	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
 	RootComponent = Body;
@@ -17,6 +23,12 @@ AMSAHintBookshelf::AMSAHintBookshelf()
 	Interior = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Interior"));
 	Interior->SetupAttachment(Body);
 	Interior->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HintConnections = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("HintConnections"));
+	HintConnections->SetupAttachment(Body);
+	HintConnections->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HintConnections->SetCastShadow(false);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	HintConnections->SetStaticMesh(Cube.Object);
 
 	Books.SetNum(NumBooks);
 	for (int32 i = 0; i < NumBooks; ++i)
@@ -65,6 +77,21 @@ void AMSAHintBookshelf::BeginPlay()
 	ApplyAll();
 }
 
+FName AMSAHintBookshelf::ResolvePattern() const
+{
+	const FName Active = LinkedBoard ? LinkedBoard->GetActivePatternId() : NAME_None;
+	return !Active.IsNone() || (GetWorld() && GetWorld()->IsGameWorld()) ? Active : PreviewPatternId;
+}
+
+void AMSAHintBookshelf::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (bShowHalfBookAnswer && ResolvePattern() != LastPatternId)
+	{
+		ApplyAnswer();
+	}
+}
+
 void AMSAHintBookshelf::SetHighlightedBooks(const TArray<int32>& BookIndices)
 {
 	HighlightedBooks = BookIndices;
@@ -106,5 +133,65 @@ void AMSAHintBookshelf::ApplyAll()
 			B->SetMaterial(0, M);
 		}
 		B->SetLightingChannels(Ch.bChannel0, Ch.bChannel1, Ch.bChannel2);
+	}
+	HintConnections->SetLightingChannels(Ch.bChannel0, Ch.bChannel1, Ch.bChannel2);
+	ApplyAnswer();
+}
+
+void AMSAHintBookshelf::ApplyAnswer()
+{
+	LastPatternId = ResolvePattern();
+	HintConnections->ClearInstances();
+	if (!bShowHalfBookAnswer || !HalfBookMaterial)
+	{
+		return;
+	}
+	const TArray<FIntPoint> Path = AConstellationChessBoard::GetAnswerCells(LastPatternId);
+	HalfBookInstances.SetNum(NumBooks);
+	const FLinearColor Route(0.95f, 0.48f, 0.06f);
+	const FLinearColor Start(0.08f, 0.95f, 0.42f);
+	const FLinearColor Goal(0.65f, 0.18f, 1.0f);
+	for (int32 Index = 0; Index < NumBooks; ++Index)
+	{
+		UStaticMeshComponent* Book = Books[Index];
+		if (!Book || !Book->GetStaticMesh()) continue;
+		UMaterialInstanceDynamic* MID = HalfBookInstances[Index];
+		if (!MID || MID->Parent != HalfBookMaterial)
+		{
+			MID = UMaterialInstanceDynamic::Create(HalfBookMaterial, this);
+			HalfBookInstances[Index] = MID;
+		}
+		const FIntPoint Top(7 - (Index / 8) * 2, Index % 8);
+		const FIntPoint Bottom(Top.X - 1, Top.Y);
+		auto Tint = [&](const FIntPoint& Cell)
+		{
+			return !Path.IsEmpty() && Cell == Path[0] ? Start
+				: !Path.IsEmpty() && Cell == Path.Last() ? Goal : Route;
+		};
+		MID->SetScalarParameterValue(TEXT("TopActive"), Path.Contains(Top) ? 1.0f : 0.0f);
+		MID->SetScalarParameterValue(TEXT("BottomActive"), Path.Contains(Bottom) ? 1.0f : 0.0f);
+		MID->SetScalarParameterValue(TEXT("SplitWorldZ"), Book->CalcBounds(Book->GetComponentTransform()).Origin.Z);
+		MID->SetVectorParameterValue(TEXT("TopTint"), Tint(Top));
+		MID->SetVectorParameterValue(TEXT("BottomTint"), Tint(Bottom));
+		Book->SetMaterial(0, MID);
+	}
+	if (HighlightMaterial) HintConnections->SetMaterial(0, HighlightMaterial);
+	auto CellLocation = [&](const FIntPoint& Cell)
+	{
+		const int32 Index = ((7 - Cell.X) / 2) * 8 + Cell.Y;
+		const UStaticMeshComponent* Book = Books[Index];
+		const FBox Bounds = Book->GetStaticMesh()->GetBoundingBox();
+		FVector Point = Book->GetRelativeLocation();
+		Point.Z += Bounds.Min.Z + Bounds.GetSize().Z * (Cell.X % 2 ? 0.75f : 0.25f);
+		Point.Y = 17.0f;
+		return Point;
+	};
+	for (int32 Step = 1; Step < Path.Num(); ++Step)
+	{
+		const FVector From = CellLocation(Path[Step - 1]);
+		const FVector To = CellLocation(Path[Step]);
+		const FVector Direction = To - From;
+		HintConnections->AddInstance(FTransform(FRotationMatrix::MakeFromX(Direction).ToQuat(),
+			(From + To) * 0.5f, FVector(Direction.Size() / 100.0f, 0.012f, 0.012f)));
 	}
 }

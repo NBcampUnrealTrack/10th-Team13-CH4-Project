@@ -13,6 +13,7 @@ class MSA_API APuzzleRewardDrawer : public AActor
 
 public:
 	APuzzleRewardDrawer();
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Reward")
 	void OpenReward();
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
