@@ -1,4 +1,5 @@
 #include "ConstellationGlobe.h"
+#include "ConstellationGlobeVFXComponent.h"
 #include "PuzzleRewardDrawer.h"
 
 #include "Camera/CameraComponent.h"
@@ -178,6 +179,12 @@ FVector AConstellationGlobe::GetStarWorldPosition(int32 StarIndex) const
 
 void AConstellationGlobe::DrawConstellationDebug() const
 {
+  const UConstellationGlobeVFXComponent* Visuals = FindComponentByClass<UConstellationGlobeVFXComponent>();
+  if (Visuals && Visuals->IsActive())
+  {
+    return;
+  }
+
   UWorld* World = GetWorld();
   if (!World)
   {
