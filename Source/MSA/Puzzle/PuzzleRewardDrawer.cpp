@@ -52,7 +52,7 @@ void APuzzleRewardDrawer::OpenReward()
 		const double HandleInset = FMath::Min(2.0, OpenTravel * 0.15);
 		FVector DisplayCenter = DrawerCenter +
 			OpenDirection * (DrawerHalfDepth + OpenTravel * 0.5 - HandleInset);
-		DisplayCenter.Z = DrawerCenter.Z - DrawerExtent.Z + 2.0 + LensExtent.Z;
+		DisplayCenter.Z = DrawerCenter.Z - DrawerExtent.Z + RewardBottomOffset + LensExtent.Z;
 		Reward->SetActorLocation(Reward->GetActorLocation() + DisplayCenter - LensCenter);
 	}
 
