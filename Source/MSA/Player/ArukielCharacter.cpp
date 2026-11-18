@@ -1,4 +1,5 @@
 #include "ArukielCharacter.h"
+#include "PlayerLightMagicVFXComponent.h"
 #include "../Puzzle/FinalPuzzleInteractionComponent.h"
 
 #include "Camera/CameraActor.h"
@@ -174,6 +175,11 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 void AArukielCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (bIsLightMagicActive)
+	{
+		StopLightMagic();
+	}
+
 	//캐릭터가 사라질때 발사기 회전값 정리
 	StopEmitterControl();
 	//캐릭터가 사라질때 거울 회전값 정리
@@ -228,7 +234,11 @@ void AArukielCharacter::Tick(float DeltaTime)
 	}
 
 	if (bIsLightMagicActive){
-		CheckLightMagicHit();
+		const UPlayerLightMagicVFXComponent* MagicVFX = FindComponentByClass<UPlayerLightMagicVFXComponent>();
+		if (!MagicVFX || MagicVFX->IsBeamActive())
+		{
+			CheckLightMagicHit();
+		}
 	}
 
 	// 상호작용 안내 UI 갱신
@@ -684,15 +694,21 @@ void AArukielCharacter::Interact() {
 
 void AArukielCharacter::StartLightMagic(){
 
-	if (bIsInspecting || bIsControllingGlobe || bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingLens()){
+	if (bIsLightMagicActive || bIsInspecting || bIsControllingGlobe || bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingLens()){
 		return;
 	}
 
 	bIsLightMagicActive = true;
-	FinalPuzzleInteraction->SetLightInput(true);
-
-	if (LightMagicSpotLight){
-		LightMagicSpotLight->SetVisibility(true);
+	if (UPlayerLightMagicVFXComponent* MagicVFX = FindComponentByClass<UPlayerLightMagicVFXComponent>())
+	{
+		MagicVFX->BeginCast();
+	}
+	else
+	{
+		FinalPuzzleInteraction->SetLightInput(true);
+		if (LightMagicSpotLight){
+			LightMagicSpotLight->SetVisibility(true);
+		}
 	}
 
 	OnLightMagicAnimationStarted();
@@ -701,12 +717,18 @@ void AArukielCharacter::StartLightMagic(){
 }
 
 void AArukielCharacter::StopLightMagic(){
-	FinalPuzzleInteraction->SetLightInput(false);
-	bIsLightMagicActive = false;
-
-	if (LightMagicSpotLight){
-		LightMagicSpotLight->SetVisibility(false);
+	if (UPlayerLightMagicVFXComponent* MagicVFX = FindComponentByClass<UPlayerLightMagicVFXComponent>())
+	{
+		MagicVFX->EndCast();
 	}
+	else
+	{
+		FinalPuzzleInteraction->SetLightInput(false);
+		if (LightMagicSpotLight){
+			LightMagicSpotLight->SetVisibility(false);
+		}
+	}
+	bIsLightMagicActive = false;
 
 	if (AActor* PreviousActor = PreviousLightHitActor.Get()){
 		
@@ -1137,6 +1159,11 @@ void AArukielCharacter::TogglePauseMenu()
 		return;
 	}
 
+
+	if (bIsLightMagicActive)
+	{
+		StopLightMagic();
+	}
 
 	OnPauseMenuRequested();
 }

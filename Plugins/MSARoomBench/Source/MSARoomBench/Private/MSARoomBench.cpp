@@ -15,6 +15,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
+#include "GameFramework/WorldSettings.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
@@ -748,7 +749,7 @@ private:
             }
             const TWeakObjectPtr<UWorld> Key(World);
             ActiveWorlds.Add(Key);
-            if (World->IsInSeamlessTravel())
+            if (World->IsInSeamlessTravel() || World->GetWorldSettings()->ActorHasTag(TEXT("ArukielIntro.Active")))
             {
                 continue;
             }
