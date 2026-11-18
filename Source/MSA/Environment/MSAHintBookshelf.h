@@ -7,6 +7,9 @@
 class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
+class UInstancedStaticMeshComponent;
+class AConstellationChessBoard;
 
 // 격자 힌트 책장: 몸체 + 책 32권(4단 x 8권). 책 번호 = 단 * 8 + 칸(0~31).
 // 기본은 모든 책 BookMaterial, HighlightedBooks만 HighlightMaterial. 서버에서 설정하면 복제됨.
@@ -22,6 +25,7 @@ public:
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void PostLoad() override;
+	virtual void Tick(float DeltaSeconds) override;
 #if WITH_EDITOR
 	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
 #endif
@@ -65,6 +69,19 @@ public:
 	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_HighlightedBooks, Category = "HintBookshelf")
 	TArray<int32> HighlightedBooks;
 
+	// 책 한 권의 위·아래를 각각 한 칸으로 표시
+	UPROPERTY(EditAnywhere, Category = "HintBookshelf|Answer")
+	bool bShowHalfBookAnswer = false;
+
+	UPROPERTY(EditInstanceOnly, Category = "HintBookshelf|Answer")
+	TObjectPtr<AConstellationChessBoard> LinkedBoard;
+
+	UPROPERTY(EditAnywhere, Category = "HintBookshelf|Answer")
+	TObjectPtr<UMaterialInterface> HalfBookMaterial;
+
+	UPROPERTY(EditAnywhere, Category = "HintBookshelf|Answer")
+	FName PreviewPatternId = TEXT("Fox");
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -73,6 +90,15 @@ private:
 	void OnRep_HighlightedBooks();
 
 	void ApplyAll();
+	FName ResolvePattern() const;
+	void ApplyAnswer();
+	FName LastPatternId;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> HalfBookInstances;
+
+	UPROPERTY(VisibleAnywhere, Category = "HintBookshelf|Answer")
+	TObjectPtr<UInstancedStaticMeshComponent> HintConnections;
 
 	UPROPERTY(VisibleAnywhere, Category = "HintBookshelf")
 	TObjectPtr<UStaticMeshComponent> Body;

@@ -1,4 +1,6 @@
 #include "LightMirror.h"
+#include "Components/BoxComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Pawn.h"
@@ -19,6 +21,12 @@ ALightMirror::ALightMirror()
 
   StandMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StandMesh"));
   StandMesh->SetupAttachment(YawPivot);
+  StandPawnCollision = CreateDefaultSubobject<UBoxComponent>(TEXT("StandPawnCollision"));
+  StandPawnCollision->SetupAttachment(StandMesh);
+  StandPawnCollision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+  StandPawnCollision->SetCollisionResponseToAllChannels(ECR_Ignore);
+  StandPawnCollision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+  StandPawnCollision->SetGenerateOverlapEvents(false);
   StandMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
   StandMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
   StandMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
@@ -175,6 +183,14 @@ void ALightMirror::PostInitializeComponents()
 {
   Super::PostInitializeComponents();
 
+  if (const UStaticMesh* Mesh = StandMesh->GetStaticMesh())
+  {
+    const FBox Bounds = Mesh->GetBoundingBox();
+    StandPawnCollision->SetRelativeLocation(Bounds.GetCenter());
+    StandPawnCollision->SetBoxExtent(Bounds.GetExtent().ComponentMax(FVector(2.0)));
+  }
+  StandMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+  MirrorMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
   InitialYawRotation = YawPivot->GetRelativeRotation().Quaternion();
   InitialPitchRotation = MirrorPivot->GetRelativeRotation().Quaternion();
 

@@ -1,4 +1,5 @@
 ﻿#include "ArrowBookshelfPuzzle.h"
+#include "PuzzleRewardDrawer.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
@@ -245,7 +246,14 @@ void AArrowBookshelfPuzzle::OnRep_IsSolved()
 {
     if (bIsSolved)
     {
-        OnDrawerOpened();
+        if (RewardDrawer)
+        {
+            if (HasAuthority()) RewardDrawer->OpenReward();
+        }
+        else
+        {
+            OnDrawerOpened();
+        }
     }
 }
 
