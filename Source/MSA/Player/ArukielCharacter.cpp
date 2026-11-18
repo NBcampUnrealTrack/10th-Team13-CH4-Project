@@ -430,7 +430,13 @@ void AArukielCharacter::Interact() {
 		return;
 	}
 
-	if (bIsInspecting) {
+	if (bIsInspecting)
+	{
+		const AActor* InspectActor = CurrentInspectActor.Get();
+		if (InspectActor && InspectActor->ActorHasTag(TEXT("MagicBook")))
+		{
+			StopInspect();
+		}
 		return;
 	}
 
