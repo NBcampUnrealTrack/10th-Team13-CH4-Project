@@ -32,6 +32,10 @@ private:
 	UPROPERTY(EditInstanceOnly, Category = "Reward", meta = (ClampMin = "0", Units = "cm"))
 	float RewardBottomOffset = 2.0f;
 
+	// Distance inward from the open drawer's front bounds. Zero uses the automatic placement.
+	UPROPERTY(EditInstanceOnly, Category = "Reward", meta = (ClampMin = "0", Units = "cm"))
+	float RewardInsetFromFront = 0.0f;
+
 	UPROPERTY(ReplicatedUsing = OnRep_Open)
 	bool bOpen = false;
 

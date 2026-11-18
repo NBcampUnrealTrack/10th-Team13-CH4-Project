@@ -30,7 +30,9 @@ class AConstellationChessBoard;
 
 
 class AArrowBookshelfPuzzle;
+class UBookshelfInputWidget;
 class AReversedMessagePuzzle;
+class UReversedMirrorClueView;
 
 UCLASS()
 class MSA_API AArukielCharacter : public ACharacter
@@ -429,6 +431,12 @@ private:
 	TSubclassOf<UMagicPatternWidget> MagicPatternWidgetClass;
 	UFUNCTION(Client, Reliable)
 	void ClientOpenBookshelfInput(AArrowBookshelfPuzzle* Puzzle);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBookshelfInputWidget> NativeBookshelfView;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UReversedMirrorClueView> CapturedBookClue;
 
 protected:
 	//해금된 마법진 판과 상호작용했을 때 화면열기

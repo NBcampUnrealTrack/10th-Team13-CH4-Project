@@ -26,8 +26,6 @@ private:
 	UFUNCTION() void SelectWhale();
 	UFUNCTION() void SelectFox();
 	UFUNCTION() void SelectCrown();
-	UFUNCTION() void SelectBow();
-	UFUNCTION() void SelectSailboat();
 
 	TWeakObjectPtr<ALightEmitter> TargetEmitter;
 };

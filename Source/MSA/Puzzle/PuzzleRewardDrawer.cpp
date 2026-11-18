@@ -49,9 +49,11 @@ void APuzzleRewardDrawer::OpenReward()
 
 		//본체 밖으로 드러나는 서랍 구간의 중앙에 렌즈가 오도록 맞추기
 		const double DrawerHalfDepth = FVector::DotProduct(DrawerExtent, OpenDirection.GetAbs());
-		const double HandleInset = FMath::Min(2.0, OpenTravel * 0.15);
+		const double FrontInset = RewardInsetFromFront > 0.f
+			? RewardInsetFromFront
+			: OpenTravel * 0.5 + FMath::Min(2.0, OpenTravel * 0.15);
 		FVector DisplayCenter = DrawerCenter +
-			OpenDirection * (DrawerHalfDepth + OpenTravel * 0.5 - HandleInset);
+			OpenDirection * (DrawerHalfDepth + OpenTravel - FrontInset);
 		DisplayCenter.Z = DrawerCenter.Z - DrawerExtent.Z + RewardBottomOffset + LensExtent.Z;
 		Reward->SetActorLocation(Reward->GetActorLocation() + DisplayCenter - LensCenter);
 	}

@@ -82,6 +82,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Final Puzzle|Camera", meta = (ClampMin = "50.0"))
 	float TopViewHeight = 400.0f;
 
+	UPROPERTY(EditInstanceOnly, Category = "Final Puzzle|Camera")
+	float TopViewYaw = 0.0f;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Final Puzzle")
 	TObjectPtr<UStaticMeshComponent> BoardMesh;
 

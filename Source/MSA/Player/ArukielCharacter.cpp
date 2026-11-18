@@ -32,6 +32,7 @@
 #include "../Puzzle/MagicPatternWidget.h"
 #include "../Puzzle/ConstellationChessBoard.h"
 #include "../Puzzle/ArrowBookshelfPuzzle.h"
+#include "../Puzzle/BookshelfInputWidget.h"
 #include "../Puzzle/ReversedMirrorMessagePuzzle.h"
 
 #include "MSA/Puzzle/LightMirror.h"
@@ -207,6 +208,17 @@ void AArukielCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 
 	MagicPatternWidget = nullptr;
+
+	if (IsValid(NativeBookshelfView) && NativeBookshelfView->IsInViewport())
+	{
+		NativeBookshelfView->Close();
+	}
+	NativeBookshelfView = nullptr;
+	if (IsValid(CapturedBookClue))
+	{
+		CapturedBookClue->Close();
+		CapturedBookClue = nullptr;
+	}
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -830,6 +842,20 @@ void AArukielCharacter::StartInspect(){
 
 	// 현재 조사 대상 확인
 	if (AActor* InspectActor = CurrentInspectActor.Get()){
+		const bool bReversal = InspectActor->ActorHasTag(TEXT("Reversal"));
+		if (InspectActor->ActorHasTag(TEXT("MagicBook")) &&
+			(bReversal || InspectActor->ActorHasTag(TEXT("Copy"))))
+		{
+			if (APlayerController* PC = Cast<APlayerController>(Controller))
+			{
+				CapturedBookClue = CreateWidget<UReversedMirrorClueView>(PC);
+				if (CapturedBookClue && CapturedBookClue->OpenCapturedBook(this, bReversal))
+				{
+					return;
+				}
+				CapturedBookClue = nullptr;
+			}
+		}
 		// 블루프린트에 조사 시작 알림
 		OnInspectStarted(InspectActor);
 	}
@@ -846,6 +872,13 @@ void AArukielCharacter::StopInspect()
 
 	// 현재 조사 대상 참조 해제
 	CurrentInspectActor.Reset();
+
+	if (CapturedBookClue)
+	{
+		CapturedBookClue->Close();
+		CapturedBookClue = nullptr;
+		return;
+	}
 
 	// 블루프린트에 조사 종료 알림
 	OnInspectEnded();
@@ -982,7 +1015,12 @@ void AArukielCharacter::UpdateInteractionPrompt()
 		ControlledEmitter.IsValid() ||
 		ControlledMirror.IsValid() ||
 		bIsControllingGlobe ||
-		bIsControllingChessBoard;
+		bIsControllingChessBoard ||
+		bIsBookClueOpen ||
+		FinalPuzzleInteraction->IsViewingBoard() ||
+		(MagicPatternWidget && MagicPatternWidget->IsInViewport()) ||
+		(TutorialPuzzleWidget && TutorialPuzzleWidget->IsInViewport()) ||
+		(NativeBookshelfView && NativeBookshelfView->IsInViewport());
 
 	if (FinalPuzzleInteraction->IsViewingLens())
 	{
@@ -1010,74 +1048,113 @@ void AArukielCharacter::UpdateInteractionPrompt()
 			Params
 		);
 
-		if (bHit && IsValid(HitResult.GetActor()))
+		if (!bHit)
 		{
-			AActor* HitActor = HitResult.GetActor();
+			HitResult.TraceStart = Start;
+			HitResult.TraceEnd = End;
+		}
 
-			// 획득 가능한 아이템
-			if (Cast<APickupItem>(HitActor))
+		const AMSAPlayerState* State = GetPlayerState<AMSAPlayerState>();
+		const EPlayerWorld WorldRole = State ? State->GetPlayerWorld() : EPlayerWorld::Unassigned;
+		const UPrimitiveComponent* HitComponent = HitResult.GetComponent();
+		AActor* HitActor = HitResult.GetActor();
+
+		if (Cast<APickupItem>(HitActor))
+		{
+			PromptText = NSLOCTEXT("Interaction", "Pickup", "획득하기");
+		}
+		else if (const FText FinalPrompt = FinalPuzzleInteraction->GetInteractionPrompt(HitResult); !FinalPrompt.IsEmpty())
+		{
+			PromptText = FinalPrompt;
+		}
+		else if (IsValid(HitActor))
+		{
+			if (HitActor->ActorHasTag(TEXT("Inspectable")))
 			{
-				bShouldShow = true;
-				PromptText = FText::FromString(TEXT("획득하기"));
+				PromptText = NSLOCTEXT("Interaction", "Inspect", "조사하기");
 			}
-			// 기존 조사 오브젝트
-			else if (HitActor->ActorHasTag(TEXT("Inspectable")))
+			else if (const AArrowBookshelfPuzzle* Shelf = Cast<AArrowBookshelfPuzzle>(HitActor))
 			{
-				bShouldShow = true;
-				PromptText = FText::FromString(TEXT("조사하기"));
+				if (!Shelf->IsSolved() && HitComponent)
+				{
+					if (WorldRole == EPlayerWorld::Mirror && Shelf->IsInputComponent(HitComponent))
+					{
+						PromptText = NSLOCTEXT("Interaction", "EnterBookshelf", "화살표 입력하기");
+					}
+					else
+					{
+						const FString Prefix = WorldRole == EPlayerWorld::Reality ? TEXT("RealityBook") : TEXT("MirrorBook");
+						if (WorldRole != EPlayerWorld::Unassigned && HitComponent->ComponentTags.ContainsByPredicate(
+							[&Prefix](const FName& Tag) { return Tag.ToString().StartsWith(Prefix); }))
+						{
+							PromptText = NSLOCTEXT("Interaction", "ReadClue", "힌트 읽기");
+						}
+					}
+				}
 			}
-
-			// 기존 아이템과 조사 오브젝트도 금색 조준점 적용
-			bCanInteract = bShouldShow;
-
-			// 책장 및 역방향 메시지 퍼즐
-			if (Cast<AArrowBookshelfPuzzle>(HitActor) ||
-				Cast<AReversedMessagePuzzle>(HitActor))
+			else if (const AReversedMessagePuzzle* Puzzle =
+				AReversedMirrorMessagePuzzle::FindInteractionTarget(GetWorld(), HitResult))
 			{
-				bCanInteract = true;
+				const AReversedMirrorMessagePuzzle* MiniPuzzle = Cast<AReversedMirrorMessagePuzzle>(Puzzle);
+				if (WorldRole == EPlayerWorld::Reality && (MiniPuzzle || !Puzzle->IsSolved()) &&
+					(MiniPuzzle ? MiniPuzzle->MatchesInteraction(HitResult, true) : Puzzle->IsRealityComponent(HitComponent)))
+				{
+					PromptText = NSLOCTEXT("Interaction", "ReadClue", "힌트 읽기");
+				}
+				else if (WorldRole == EPlayerWorld::Mirror && !Puzzle->IsSolved() &&
+					(MiniPuzzle ? MiniPuzzle->MatchesInteraction(HitResult, false) : Puzzle->IsMirrorComponent(HitComponent)))
+				{
+					PromptText = NSLOCTEXT("Interaction", "EnterLetters", "문자 입력하기");
+				}
 			}
-
-			// 영사기
-			else if (ALightEmitter* Emitter = Cast<ALightEmitter>(HitActor))
+			else if (const ALightEmitter* Emitter = Cast<ALightEmitter>(HitActor))
 			{
-				bCanInteract = true;
+				if (Emitter->CanInteractWithLens(HitResult))
+				{
+					PromptText = NSLOCTEXT("Interaction", "UseLens", "렌즈 조작하기");
+				}
+				else if (Emitter->CanControlAim())
+				{
+					PromptText = NSLOCTEXT("Interaction", "AimProjector", "영사기 조작하기");
+				}
+				else if (WorldRole == EPlayerWorld::Reality)
+				{
+					PromptText = NSLOCTEXT("Interaction", "EnterProjectorSymbol", "문양 입력하기");
+				}
 			}
-
-			// 거울
-			else if (ALightMirror* Mirror = Cast<ALightMirror>(HitActor))
+			else if (const ALightMirror* Mirror = Cast<ALightMirror>(HitActor))
 			{
-				bCanInteract = true;
+				if (!Mirror->IsControlled() && (Mirror->IsStand(HitComponent) || Mirror->IsMirrorSurface(HitComponent)))
+				{
+					if (Mirror->IsMirrorAttached())
+					{
+						PromptText = NSLOCTEXT("Interaction", "AimMirror", "거울 조작하기");
+					}
+					else if (const UInventoryComponent* Inventory = FindComponentByClass<UInventoryComponent>();
+						Inventory && Inventory->HasItem(TEXT("Mirror")))
+					{
+						PromptText = NSLOCTEXT("Interaction", "AttachMirror", "거울 끼우기");
+					}
+				}
 			}
-
-			// 수정구슬
 			else if (Cast<AConstellationGlobe>(HitActor))
 			{
-				bCanInteract = true;
+				PromptText = NSLOCTEXT("Interaction", "ObserveGlobe", "수정구슬 관찰하기");
 			}
-
-			// 체스판
-			else if (AConstellationChessBoard* ChessBoard = Cast<AConstellationChessBoard>(HitActor))
+			else if (const AConstellationChessBoard* ChessBoard = Cast<AConstellationChessBoard>(HitActor))
 			{
-				const AMSAPlayerState* MSAState =
-					GetPlayerState<AMSAPlayerState>();
-
-				if (MSAState &&
-					ChessBoard->GetBoardWorld() != EPlayerWorld::Unassigned &&
-					ChessBoard->GetBoardWorld() == MSAState->GetPlayerWorld())
+				if (WorldRole != EPlayerWorld::Unassigned && ChessBoard->GetBoardWorld() == WorldRole)
 				{
-					bCanInteract = true;
+					PromptText = NSLOCTEXT("Interaction", "EnterGrid", "격자판 조작하기");
 				}
 			}
-
-			// 마법 문양판
-			else if (AMagicPatternBoard* Board = Cast<AMagicPatternBoard>(HitActor))
+			else if (const AMagicPatternBoard* Board = Cast<AMagicPatternBoard>(HitActor); Board && Board->CanInteract())
 			{
-				if (Board->CanInteract())
-				{
-					bCanInteract = true;
-				}
+				PromptText = NSLOCTEXT("Interaction", "DrawConstellation", "별자리 그리기");
 			}
 		}
+		bShouldShow = !PromptText.IsEmpty();
+		bCanInteract = bShouldShow;
 	}
 
 	// 표시 상태가 달라지거나 안내 문구가 변경되면 UI 갱신
@@ -1703,6 +1780,17 @@ void AArukielCharacter::ClientOpenBookshelfInput_Implementation(
 		return;
 	}
 
+	if (APlayerController* PC = Cast<APlayerController>(Controller))
+	{
+		if (!NativeBookshelfView)
+		{
+			NativeBookshelfView = CreateWidget<UBookshelfInputWidget>(PC);
+		}
+		if (NativeBookshelfView && NativeBookshelfView->Open(Puzzle))
+		{
+			return;
+		}
+	}
 	OnBookshelfOpened(Puzzle, EPlayerWorld::Mirror);
 }
 
@@ -1865,7 +1953,10 @@ void AArukielCharacter::ClientReceiveBookshelfResult_Implementation(
 		return;
 	}
 
-	OnBookshelfInputResult(Puzzle, bSuccess);
+	if (!NativeBookshelfView || !NativeBookshelfView->ShowResult(Puzzle, bSuccess))
+	{
+		OnBookshelfInputResult(Puzzle, bSuccess);
+	}
 }
 
 void AArukielCharacter::ServerInteractWithReversedPuzzle_Implementation(

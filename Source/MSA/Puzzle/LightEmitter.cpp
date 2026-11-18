@@ -572,7 +572,17 @@ void ALightEmitter::UpdateBeam()
 	
 	if (BeamVFX)
 	{
-		BeamVFX->SetBeamPath(BeamPath);
+		if (bTutorialBeam && !bM4BeamPowered && IsValid(TutorialProjectionVisual) &&
+			!TutorialProjectionVisual->IsHidden())
+		{
+			// Keep the puzzle trace and receiver logic intact. Aim the visible tutorial beam at the projected clue.
+			const FVector TutorialPath[] = {BeamPath[0], TutorialProjectionVisual->GetActorLocation()};
+			BeamVFX->SetBeamPath(TutorialPath);
+		}
+		else
+		{
+			BeamVFX->SetBeamPath(BeamPath);
+		}
 	}
 	UpdateReceiver(CurrentReceiver);
 }

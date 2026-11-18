@@ -24,8 +24,6 @@ void UTutorialPuzzleWidget::NativeConstruct()
 	Bind(TEXT("Btn_Whale"), TEXT("SelectWhale"));
 	Bind(TEXT("Btn_Fox"), TEXT("SelectFox"));
 	Bind(TEXT("Btn_Crown"), TEXT("SelectCrown"));
-	Bind(TEXT("Btn_Bow"), TEXT("SelectBow"));
-	Bind(TEXT("Btn_Sailboat"), TEXT("SelectSailboat"));
 }
 
 void UTutorialPuzzleWidget::Open(ALightEmitter* Emitter)
@@ -101,5 +99,3 @@ void UTutorialPuzzleWidget::SelectSwan() { Submit(TEXT("Swan")); }
 void UTutorialPuzzleWidget::SelectWhale() { Submit(TEXT("Whale")); }
 void UTutorialPuzzleWidget::SelectFox() { Submit(TEXT("Fox")); }
 void UTutorialPuzzleWidget::SelectCrown() { Submit(TEXT("Crown")); }
-void UTutorialPuzzleWidget::SelectBow() { Submit(TEXT("Bow")); }
-void UTutorialPuzzleWidget::SelectSailboat() { Submit(TEXT("Sailboat")); }
