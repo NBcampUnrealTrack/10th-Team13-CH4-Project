@@ -608,7 +608,7 @@ void ALightEmitter::UpdateAim(float DeltaTime)
 	// 각 영사기는 레벨에 놓인 기본 방향을 기준으로 같은 조준 각도를 적용합니다.
 	if (ALightEmitter* OtherEmitter = PairedEmitter.Get())
 	{
-		OtherEmitter->CurrentYaw = CurrentYaw;
+		OtherEmitter->CurrentYaw = bReversePairedYaw ? -CurrentYaw : CurrentYaw;
 		OtherEmitter->OnRep_CurrentYaw();
 	}
 }
@@ -702,4 +702,21 @@ void ALightEmitter::EnterFinalPuzzleMode(bool bMirrorSide)
 		AttachedLensMask = 0;
 		SetFinalBeamEnabled(false);
 	}
+}
+
+void ALightEmitter::LinkFinalAim(ALightEmitter* OtherEmitter, bool bReverseYaw)
+{
+	if (!HasAuthority() || !bFinalPuzzleManaged || !IsValid(OtherEmitter) ||
+		OtherEmitter == this || !OtherEmitter->bFinalPuzzleManaged)
+	{
+		return;
+	}
+
+	PairedEmitter = OtherEmitter;
+	OtherEmitter->PairedEmitter = this;
+	bReversePairedYaw = bReverseYaw;
+	OtherEmitter->bReversePairedYaw = bReverseYaw;
+	OtherEmitter->CurrentYaw = bReverseYaw ? -CurrentYaw : CurrentYaw;
+	OtherEmitter->OnRep_CurrentYaw();
+	OtherEmitter->ForceNetUpdate();
 }

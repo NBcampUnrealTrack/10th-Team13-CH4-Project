@@ -42,6 +42,11 @@ public:
 
 	void SetLightInput(bool bPressed);
 
+// 테스트용 아이템 지급
+#if WITH_EDITOR
+	bool TryGiveTestLenses();
+#endif
+
 	static AFinalPuzzleController* FindPuzzle(const UWorld* World, const AActor* Target);
 	static int32 FindAimedLensSlot(const ALightEmitter* Emitter, const FVector& Start, const FVector& End);
 
@@ -71,6 +76,7 @@ private:
 	TWeakObjectPtr<AFinalCrystalBoard> ServerViewedBoard;
 	TWeakObjectPtr<AFinalPuzzleController> PoweredPuzzle;
 	bool bLightHeld = false;
+	// 테스트용 아이템 지급
 	bool bTestLensesProvided = false;
 
 	bool GetAim(FVector& OutStart, FVector& OutEnd, float Range) const;

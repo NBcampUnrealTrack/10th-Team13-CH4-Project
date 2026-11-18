@@ -2,6 +2,7 @@
 
 #include "MSAGameMode.h"
 #include "Engine/World.h"
+#include "Puzzle/FinalPuzzleInteractionComponent.h"
 
 
 void AMSAPlayerController::RequestSwapRoles()
@@ -103,4 +104,38 @@ void AMSAPlayerController::PreClientTravel(
         TravelType,
         bIsSeamlessTravel
     );
+}
+
+// 테스트용 아이템 지급
+void AMSAPlayerController::GiveTestLenses()
+{
+#if WITH_EDITOR
+    if (IsLocalController() && GetWorld() && GetWorld()->WorldType == EWorldType::PIE)
+    {
+        ServerGiveTestLenses();
+    }
+#endif
+}
+
+// 테스트용 아이템 지급
+void AMSAPlayerController::ServerGiveTestLenses_Implementation()
+{
+#if WITH_EDITOR
+    if (!GetWorld() || GetWorld()->WorldType != EWorldType::PIE)
+    {
+        return;
+    }
+
+    APawn* PlayerPawn = GetPawn();
+    UFinalPuzzleInteractionComponent* Interaction = PlayerPawn
+        ? PlayerPawn->FindComponentByClass<UFinalPuzzleInteractionComponent>() : nullptr;
+    if (Interaction && Interaction->TryGiveTestLenses())
+    {
+        ClientMessage(TEXT("Test lenses ready: Star, Moon, Sun."));
+    }
+    else
+    {
+        ClientMessage(TEXT("GiveTestLenses requires a Reality player with enough free inventory slots."));
+    }
+#endif
 }
