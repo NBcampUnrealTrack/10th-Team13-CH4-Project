@@ -1345,10 +1345,9 @@ void AArukielCharacter::UpdatePrecisionAimView()
 	}
 
 	ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(Location, Rotation);
+
+
 	if (!Camera)
-	if (!IsLocallyControlled() ||
-		!ControlledEmitter.IsValid() ||
-		!FMath::IsFinite(Value))
 	{
 		return;
 	}
@@ -1395,9 +1394,7 @@ void AArukielCharacter::SendEmitterTurnInput(float Value)
 	EmitterTurnInput = FMath::Clamp(Value, -1.f, 1.f);
 	const float ScaledInput = PrecisionAimCamera.IsValid() ? EmitterTurnInput * 0.25f : EmitterTurnInput;
 	// 입력값이 변경된 경우에만 서버에 전달
-	if (FMath::IsNearlyEqual(
-		LastSentEmitterTurnInput,
-		ClampedValue))
+	if (FMath::IsNearlyEqual(LastSentEmitterTurnInput,ScaledInput))
 	{
 		return;
 	}
