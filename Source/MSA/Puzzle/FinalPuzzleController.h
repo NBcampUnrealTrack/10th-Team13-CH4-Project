@@ -68,7 +68,11 @@ public:
 	bool HasAllLensesInstalled() const;
 	void SetLightPower(APawn* Pawn, bool bPowered);
 	// 렌즈가 있으면 반환, 비어 있으면 가진 렌즈를 순서대로 장착
-	bool TryUseLensSlot(int32 Slot, class UInventoryComponent* Inventory);
+	bool TryUseLensSlot(
+		int32 Slot,
+		class UInventoryComponent* Inventory,
+		FName SelectedLensID
+	);
 	static FName GetLensItemId(EFinalLensType Lens);
 	virtual void Tick(float DeltaTime) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;

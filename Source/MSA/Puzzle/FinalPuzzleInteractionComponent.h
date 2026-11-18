@@ -70,6 +70,14 @@ private:
 	FVector LensCameraOffset = FVector::ZeroVector;
 	void UpdateLensCamera();
 	void CloseLensViewLocal();
+	// 렌즈 조작 전 마우스 상태 저장
+	bool bPreviousMouseCursorVisible = false;
+
+	// 렌즈 조작 중 마우스 사용
+	void EnableLensMouse();
+
+	// 렌즈 조작 종료 시 마우스 복구
+	void DisableLensMouse();
 
 	TWeakObjectPtr<AFinalCrystalBoard> ViewedBoard;
 	TWeakObjectPtr<AActor> PreviousViewTarget;
@@ -91,7 +99,8 @@ private:
 	UFUNCTION(Client, Reliable) void ClientRejectBoardView(AFinalCrystalBoard* Board);
 	UFUNCTION(Server, Reliable) void ServerBeginLensView(ALightEmitter* Emitter);
 	UFUNCTION(Client, Reliable) void ClientBeginLensView(ALightEmitter* Emitter, int32 Slot);
-	UFUNCTION(Server, Reliable) void ServerUseLensSlot(int32 Slot);
+	UFUNCTION(Server, Reliable)
+	void ServerUseLensSlot(int32 Slot, FName SelectedLensID);
 	UFUNCTION(Server, Reliable) void ServerEndLensView();
 	UFUNCTION(Server, Reliable) void ServerLight(bool bPressed);
 };

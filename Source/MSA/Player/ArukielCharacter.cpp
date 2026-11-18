@@ -1281,7 +1281,8 @@ void AArukielCharacter::ServerEndEmitterControl_Implementation()
 
 void AArukielCharacter::SendEmitterTurnInput(float Value)
 {
-	if (!IsLocallyControlled() || !ControlledEmitter.IsValid() ||
+	if (!IsLocallyControlled() ||
+		!ControlledEmitter.IsValid() ||
 		!FMath::IsFinite(Value))
 	{
 		return;
@@ -1289,10 +1290,10 @@ void AArukielCharacter::SendEmitterTurnInput(float Value)
 
 	const float ClampedValue = FMath::Clamp(Value, -1.f, 1.f);
 
+	// 입력값이 변경된 경우에만 서버에 전달
 	if (FMath::IsNearlyEqual(
 		LastSentEmitterTurnInput,
-		ClampedValue
-	))
+		ClampedValue))
 	{
 		return;
 	}
