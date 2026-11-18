@@ -65,6 +65,8 @@ public:
 	void SetFinalBeamEnabled(bool bEnabled);
 	// M4 이후 최종 퍼즐 영사기로 전환
 	void EnterFinalPuzzleMode(bool bMirrorSide);
+	void LinkFinalAim(ALightEmitter* OtherEmitter, bool bReverseYaw);
+	UArrowComponent* GetBeamOrigin() const { return BeamOrigin.Get(); }
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Light|Final Puzzle")
 	TObjectPtr<class USphereComponent> FinalLightInput;
 protected:
@@ -162,6 +164,7 @@ private:
 	// 두 세계의 영사기가 있는 레벨에서 상대 영사기를 찾습니다.
 	ALightEmitter* FindPairedEmitter() const;
 	TWeakObjectPtr<ALightEmitter> PairedEmitter;
+	bool bReversePairedYaw = false;
 	TWeakObjectPtr<AFinalPuzzleController> SharedLensPuzzle;
 
 	//BP에 배치된 렌즈 메시 세 개를 슬롯으로 사용

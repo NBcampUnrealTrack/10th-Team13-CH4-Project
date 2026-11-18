@@ -43,6 +43,18 @@ public:
     UPROPERTY(BlueprintAssignable, Category = "Inventory")
     FOnInventoryChanged OnInventoryChanged;
 
+    // 현재 선택한 렌즈 ID (로컬 선택 정보)
+    UPROPERTY(BlueprintReadOnly, Category = "Inventory|Lens")
+    FName SelectedLensID = NAME_None;
+
+    // 선택한 렌즈 저장
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Lens")
+    void SetSelectedLens(FName LensID);
+
+    // 선택한 렌즈 가져오기
+    UFUNCTION(BlueprintPure, Category = "Inventory|Lens")
+    FName GetSelectedLens() const { return SelectedLensID; }
+
 protected:
 
     virtual void GetLifetimeReplicatedProps(

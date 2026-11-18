@@ -76,14 +76,7 @@ void AReversedMirrorMessagePuzzle::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// BP 하나를 서랍장 옆에 배치하면 양쪽 상호작용 위치를 자동으로 잡음.
 	Cabinet = FindNearestProp(GetWorld(), TEXT("SM_TLF_S2CabinetBasePivot"), GetActorLocation(), 400.0);
-	Lectern = FindNearestProp(GetWorld(), TEXT("SM_MP03_Lectern"), GetActorLocation(), TNumericLimits<float>::Max());
-
-	if (Lectern.IsValid())
-	{
-		Book = FindNearestProp(GetWorld(), TEXT("SM_MP03_OpenBook_Blank"), Lectern->GetActorLocation(), 150.0);
-	}
 
 	const auto AlignBox = [](UBoxComponent* Box, const AStaticMeshActor* Prop, double Margin)
 	{
@@ -99,7 +92,20 @@ void AReversedMirrorMessagePuzzle::BeginPlay()
 		Box->SetBoxExtent(Bounds.BoxExtent + FVector(Margin));
 	};
 
-	AlignBox(RealityInteractionBox, Lectern.Get(), 12.0);
+	// Levels with tagged hint books use the character's inspection interaction.
+	if (RealityInteractionBox->IsQueryCollisionEnabled())
+	{
+		Lectern = FindNearestProp(GetWorld(), TEXT("SM_MP03_Lectern"), GetActorLocation(), TNumericLimits<float>::Max());
+		if (Lectern.IsValid())
+		{
+			Book = FindNearestProp(GetWorld(), TEXT("SM_MP03_OpenBook_Blank"), Lectern->GetActorLocation(), 150.0);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: BOOK puzzle lectern is missing."), *GetName());
+		}
+		AlignBox(RealityInteractionBox, Lectern.Get(), 12.0);
+	}
 	AlignBox(MirrorInteractionBox, Cabinet.Get(), 8.0);
 
 	if (Cabinet.IsValid())
@@ -127,11 +133,6 @@ void AReversedMirrorMessagePuzzle::BeginPlay()
 	{
 		MirrorInteractionBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		UE_LOG(LogTemp, Warning, TEXT("%s: place the BOOK puzzle near its cabinet and drawer."), *GetName());
-	}
-
-	if (!Lectern.IsValid())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("%s: BOOK puzzle lectern is missing."), *GetName());
 	}
 
 	if (IsSolved())

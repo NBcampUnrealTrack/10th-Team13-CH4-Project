@@ -514,7 +514,7 @@ void ALightEmitter::UpdateBeam()
 
 		FVector ReflectedDirection = FVector::ZeroVector;
 
-		if (const ALightMirror* Mirror = Cast<ALightMirror>(Hit.GetActor()))
+		if (ALightMirror* Mirror = Cast<ALightMirror>(Hit.GetActor()))
 		{
 			//실제 거울판에 맞았을 때만 계산
 			if (!Mirror->IsMirrorSurface(Hit.GetComponent()))
@@ -528,6 +528,7 @@ void ALightEmitter::UpdateBeam()
 			{
 				break;
 			}
+			Mirror->RecordReflection(Hit.ImpactPoint, ReflectedDirection);
 			PathMirrors.Add(Mirror);
 		}
 		else if (Cast<AConstellationGlobe>(Hit.GetActor()))
@@ -608,7 +609,7 @@ void ALightEmitter::UpdateAim(float DeltaTime)
 	// 각 영사기는 레벨에 놓인 기본 방향을 기준으로 같은 조준 각도를 적용합니다.
 	if (ALightEmitter* OtherEmitter = PairedEmitter.Get())
 	{
-		OtherEmitter->CurrentYaw = CurrentYaw;
+		OtherEmitter->CurrentYaw = bReversePairedYaw ? -CurrentYaw : CurrentYaw;
 		OtherEmitter->OnRep_CurrentYaw();
 	}
 }
@@ -702,4 +703,21 @@ void ALightEmitter::EnterFinalPuzzleMode(bool bMirrorSide)
 		AttachedLensMask = 0;
 		SetFinalBeamEnabled(false);
 	}
+}
+
+void ALightEmitter::LinkFinalAim(ALightEmitter* OtherEmitter, bool bReverseYaw)
+{
+	if (!HasAuthority() || !bFinalPuzzleManaged || !IsValid(OtherEmitter) ||
+		OtherEmitter == this || !OtherEmitter->bFinalPuzzleManaged)
+	{
+		return;
+	}
+
+	PairedEmitter = OtherEmitter;
+	OtherEmitter->PairedEmitter = this;
+	bReversePairedYaw = bReverseYaw;
+	OtherEmitter->bReversePairedYaw = bReverseYaw;
+	OtherEmitter->CurrentYaw = bReverseYaw ? -CurrentYaw : CurrentYaw;
+	OtherEmitter->OnRep_CurrentYaw();
+	OtherEmitter->ForceNetUpdate();
 }

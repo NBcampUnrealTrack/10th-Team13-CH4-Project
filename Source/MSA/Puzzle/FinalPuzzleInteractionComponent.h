@@ -42,6 +42,11 @@ public:
 
 	void SetLightInput(bool bPressed);
 
+// 테스트용 아이템 지급
+#if WITH_EDITOR
+	bool TryGiveTestLenses();
+#endif
+
 	static AFinalPuzzleController* FindPuzzle(const UWorld* World, const AActor* Target);
 	static int32 FindAimedLensSlot(const ALightEmitter* Emitter, const FVector& Start, const FVector& End);
 
@@ -65,12 +70,21 @@ private:
 	FVector LensCameraOffset = FVector::ZeroVector;
 	void UpdateLensCamera();
 	void CloseLensViewLocal();
+	// 렌즈 조작 전 마우스 상태 저장
+	bool bPreviousMouseCursorVisible = false;
+
+	// 렌즈 조작 중 마우스 사용
+	void EnableLensMouse();
+
+	// 렌즈 조작 종료 시 마우스 복구
+	void DisableLensMouse();
 
 	TWeakObjectPtr<AFinalCrystalBoard> ViewedBoard;
 	TWeakObjectPtr<AActor> PreviousViewTarget;
 	TWeakObjectPtr<AFinalCrystalBoard> ServerViewedBoard;
 	TWeakObjectPtr<AFinalPuzzleController> PoweredPuzzle;
 	bool bLightHeld = false;
+	// 테스트용 아이템 지급
 	bool bTestLensesProvided = false;
 
 	bool GetAim(FVector& OutStart, FVector& OutEnd, float Range) const;
@@ -85,7 +99,8 @@ private:
 	UFUNCTION(Client, Reliable) void ClientRejectBoardView(AFinalCrystalBoard* Board);
 	UFUNCTION(Server, Reliable) void ServerBeginLensView(ALightEmitter* Emitter);
 	UFUNCTION(Client, Reliable) void ClientBeginLensView(ALightEmitter* Emitter, int32 Slot);
-	UFUNCTION(Server, Reliable) void ServerUseLensSlot(int32 Slot);
+	UFUNCTION(Server, Reliable)
+	void ServerUseLensSlot(int32 Slot, FName SelectedLensID);
 	UFUNCTION(Server, Reliable) void ServerEndLensView();
 	UFUNCTION(Server, Reliable) void ServerLight(bool bPressed);
 };

@@ -18,6 +18,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 
 namespace
 {
@@ -323,6 +324,7 @@ void UFinalPuzzleInteractionComponent::ClientBeginLensView_Implementation(ALight
 	Character->GetCharacterMovement()->StopMovementImmediately();
 	Character->ConsumeMovementInputVector();
 	PC->SetViewTargetWithBlend(Camera, 0.25f);
+	EnableLensMouse();
 	if (ULocalPlayer* LocalPlayer = PC->GetLocalPlayer())
 	{
 		if (UGameViewportClient* Client = LocalPlayer->ViewportClient)
@@ -364,13 +366,27 @@ void UFinalPuzzleInteractionComponent::UpdateLensCamera()
 
 void UFinalPuzzleInteractionComponent::UseSelectedLensSlot()
 {
-	if (IsViewingLens())
+	if (!IsViewingLens())
 	{
-		ServerUseLensSlot(SelectedLensSlot);
+		return;
 	}
+
+	UInventoryComponent* Inventory =
+		GetOwner()->FindComponentByClass<UInventoryComponent>();
+
+	if (!Inventory)
+	{
+		return;
+	}
+
+	const FName SelectedLensID = Inventory->GetSelectedLens();
+
+	ServerUseLensSlot(SelectedLensSlot, SelectedLensID);
 }
 
-void UFinalPuzzleInteractionComponent::ServerUseLensSlot_Implementation(int32 Slot)
+void UFinalPuzzleInteractionComponent::ServerUseLensSlot_Implementation(
+	int32 Slot,
+	FName SelectedLensID)
 {
 	ALightEmitter* Emitter = ServerLensEmitter.Get();
 	AFinalPuzzleController* Puzzle = ServerLensPuzzle.Get();
@@ -382,7 +398,11 @@ void UFinalPuzzleInteractionComponent::ServerUseLensSlot_Implementation(int32 Sl
 		return;
 	}
 
-	Puzzle->TryUseLensSlot(Slot, GetOwner()->FindComponentByClass<UInventoryComponent>());
+	Puzzle->TryUseLensSlot(
+		Slot,
+		GetOwner()->FindComponentByClass<UInventoryComponent>(),
+		SelectedLensID
+	);
 }
 
 void UFinalPuzzleInteractionComponent::EndLensView()
@@ -412,6 +432,8 @@ void UFinalPuzzleInteractionComponent::CloseLensViewLocal()
 		}
 		Camera->Destroy();
 	}
+
+	DisableLensMouse();
 
 	LensCamera.Reset();
 	PreviousLensViewTarget.Reset();
@@ -547,6 +569,48 @@ void UFinalPuzzleInteractionComponent::StopPower()
 	PoweredPuzzle.Reset();
 }
 
+// 테스트용 아이템 지급
+#if WITH_EDITOR
+bool UFinalPuzzleInteractionComponent::TryGiveTestLenses()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !GetWorld() ||
+		GetWorld()->WorldType != EWorldType::PIE || !IsPlayerWorld(true))
+	{
+		return false;
+	}
+
+	UInventoryComponent* Inventory = GetOwner()->FindComponentByClass<UInventoryComponent>();
+	if (!Inventory)
+	{
+		return false;
+	}
+
+	TArray<FName, TInlineAllocator<3>> MissingLenses;
+	for (const EFinalLensType Lens : {EFinalLensType::Star, EFinalLensType::Moon, EFinalLensType::Sun})
+	{
+		const FName Item = AFinalPuzzleController::GetLensItemId(Lens);
+		if (!Inventory->HasItem(Item))
+		{
+			MissingLenses.Add(Item);
+		}
+	}
+
+	if (MissingLenses.Num() + Inventory->GetItemCount() > Inventory->MaxSlots)
+	{
+		return false;
+	}
+
+	for (const FName Item : MissingLenses)
+	{
+		if (!Inventory->AddItem(Item))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+#endif
+
 void UFinalPuzzleInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -586,20 +650,10 @@ void UFinalPuzzleInteractionComponent::TickComponent(float DeltaTime, ELevelTick
 		}
 #if WITH_EDITOR
 		// 시험 맵 PIE 전용 렌즈 지급
-		if (!bTestLensesProvided && It->bProvideTestLenses && GetWorld()->WorldType == EWorldType::PIE && IsPlayerWorld(true))
+		// 테스트용 아이템 지급
+		if (!bTestLensesProvided && It->bProvideTestLenses)
 		{
-			if (UInventoryComponent* Inventory = Pawn->FindComponentByClass<UInventoryComponent>())
-			{
-				for (EFinalLensType Lens : {EFinalLensType::Star, EFinalLensType::Moon, EFinalLensType::Sun})
-				{
-					const FName Item = AFinalPuzzleController::GetLensItemId(Lens);
-					if (!Inventory->HasItem(Item))
-					{
-						Inventory->AddItem(Item);
-					}
-				}
-				bTestLensesProvided = true;
-			}
+			bTestLensesProvided = TryGiveTestLenses();
 		}
 #endif
 	}
@@ -626,4 +680,54 @@ void UFinalPuzzleInteractionComponent::EndPlay(const EEndPlayReason::Type EndPla
 	}
 	CloseLensViewLocal();
 	Super::EndPlay(EndPlayReason);
+}
+
+void UFinalPuzzleInteractionComponent::EnableLensMouse()
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+
+	APlayerController* PC = Pawn
+		? Cast<APlayerController>(Pawn->GetController())
+		: nullptr;
+
+	if (!PC || !PC->IsLocalController())
+	{
+		return;
+	}
+
+	// 기존 마우스 표시 상태 저장
+	bPreviousMouseCursorVisible = PC->bShowMouseCursor;
+
+	// 마우스 커서 표시
+	PC->bShowMouseCursor = true;
+
+	// 게임과 UI 입력을 모두 허용
+	FInputModeGameAndUI InputMode;
+	InputMode.SetLockMouseToViewportBehavior(
+		EMouseLockMode::DoNotLock
+	);
+	InputMode.SetHideCursorDuringCapture(false);
+
+	PC->SetInputMode(InputMode);
+
+}
+
+void UFinalPuzzleInteractionComponent::DisableLensMouse()
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+
+	APlayerController* PC = Pawn
+		? Cast<APlayerController>(Pawn->GetController())
+		: nullptr;
+
+	if (!PC || !PC->IsLocalController())
+	{
+		return;
+	}
+
+	// 기존 마우스 표시 상태 복구
+	PC->bShowMouseCursor = bPreviousMouseCursorVisible;
+
+	// 기존 1인칭 게임 입력 모드 복구
+	UWidgetBlueprintLibrary::SetInputMode_GameOnly(PC);
 }

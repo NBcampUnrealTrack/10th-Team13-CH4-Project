@@ -54,6 +54,30 @@ void UInventoryWidgetBase::NativeDestruct()
 void UInventoryWidgetBase::HandleInventoryChanged()
 {
     RefreshInventory();
+
+    // 선택한 렌즈가 더 이상 인벤토리에 없으면 선택 해제
+    if (SelectedLensID != NAME_None)
+    {
+        if (!InventoryComponent ||
+            !InventoryComponent->Items.Contains(SelectedLensID))
+        {
+            SelectedLensID = NAME_None;
+            SelectedLensSlotIndex = INDEX_NONE;
+        }
+        else
+        {
+            // 아이템 순서가 변경되었다면 슬롯 번호 갱신
+            SelectedLensSlotIndex =
+                InventoryComponent->Items.Find(SelectedLensID);
+        }
+    }
+
+    if (InventoryComponent)
+    {
+        InventoryComponent->SetSelectedLens(SelectedLensID);
+    }
+
+    OnLensSelectionChanged();
 }
 
 UTexture2D* UInventoryWidgetBase::GetItemIcon(FName ItemID) const
@@ -132,4 +156,56 @@ void UInventoryWidgetBase::RefreshInventory()
             ItemSlot->SetVisibility(ESlateVisibility::Hidden);
         }
     }
+}
+
+FName UInventoryWidgetBase::GetItemIDAtSlot(int32 SlotIndex) const
+{
+    if (!InventoryComponent ||
+        !InventoryComponent->Items.IsValidIndex(SlotIndex))
+    {
+        return NAME_None;
+    }
+
+    return InventoryComponent->Items[SlotIndex];
+}
+
+void UInventoryWidgetBase::SelectLensByIndex(int32 SlotIndex)
+{
+    const FName ItemID = GetItemIDAtSlot(SlotIndex);
+
+    // 렌즈가 아닌 아이템은 선택하지 않음
+    if (ItemID != TEXT("StarLens") &&
+        ItemID != TEXT("MoonLens") &&
+        ItemID != TEXT("SunLens"))
+    {
+        return;
+    }
+
+    SelectedLensID = ItemID;
+    SelectedLensSlotIndex = SlotIndex;
+
+    // 선택한 렌즈를 인벤토리 컴포넌트에도 저장
+    if (InventoryComponent)
+    {
+        InventoryComponent->SetSelectedLens(SelectedLensID);
+    }
+
+    OnLensSelectionChanged();
+
+    UE_LOG(LogTemp, Log,
+        TEXT("[InventoryUI] Selected Lens: %s"),
+        *SelectedLensID.ToString());
+}
+
+void UInventoryWidgetBase::ClearLensSelection()
+{
+    SelectedLensID = NAME_None;
+    SelectedLensSlotIndex = INDEX_NONE;
+
+    if (InventoryComponent)
+    {
+        InventoryComponent->SetSelectedLens(NAME_None);
+    }
+
+    OnLensSelectionChanged();
 }

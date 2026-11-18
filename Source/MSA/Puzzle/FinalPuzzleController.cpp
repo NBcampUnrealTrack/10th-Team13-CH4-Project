@@ -93,6 +93,16 @@ void AFinalPuzzleController::OnRep_FinalModeActive()
 	// 현실 영사기는 현실, 거울 영사기는 거울 플레이어가 조작
 	if (SourceEmitter) SourceEmitter->EnterFinalPuzzleMode(true);
 	if (LensEmitter) LensEmitter->EnterFinalPuzzleMode(false);
+	if (HasAuthority() && IsValid(SourceEmitter) && IsValid(LensEmitter) && HasValidBoards())
+	{
+		// Match each emitter's yaw to the same logical board column.
+		const FVector RealityColumnAxis = RealityBoard->GetActorTransform().TransformVector(FVector::ForwardVector);
+		const FVector MirrorColumnAxis = MirrorBoard->GetActorTransform().TransformVector(FVector::ForwardVector);
+		const double RealitySide = FVector::DotProduct(RealityColumnAxis, LensEmitter->GetActorRightVector());
+		const double MirrorSide = FVector::DotProduct(MirrorColumnAxis, SourceEmitter->GetActorRightVector());
+		const bool bReverseYaw = RealitySide * MirrorSide * (bReverseColumns ? -1.0 : 1.0) < 0.0;
+		LensEmitter->LinkFinalAim(SourceEmitter, bReverseYaw);
+	}
 	// 거울 플레이어 빛 마법 입력부
 	if (SourceEmitter) SourceEmitter->FinalLightInput->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	// M1 튜토리얼 수광기가 최종 빛 길을 막지 않게(이 영사기들을 튜토리얼 광원으로 쓰는 수광기만)
@@ -137,7 +147,7 @@ void AFinalPuzzleController::RefreshPuzzle()
 		}
 		const FFinalLensRule* Rule = FindLensRule(SingleLens);
 		bMatches = HasValidConfiguration() && bBoardsMatch && Rule && Count == 1 &&
-			PuzzlePhase == EFinalPuzzlePhase::Inspection &&
+			!IsPuzzleSolved() &&
 			GFrameCounter > LastLensChangeFrame && RealityBoard->HasUpdatedLightSample() &&
 			RealityBoard->GetCurrentCell() == Rule->Cell &&
 			(!bUseLinkedLightInput || bLinkedLightPowered) &&
@@ -186,7 +196,6 @@ void AFinalPuzzleController::RefreshPuzzle()
 	if (bProgressChanged)
 	{
 		OnRep_Progress();
-		// 세 색을 모두 찾으면 조립 단계로
 		TryBeginFinalAssembly();
 	}
 }
@@ -489,61 +498,80 @@ FName AFinalPuzzleController::GetLensItemId(EFinalLensType Lens)
 	}
 }
 
-bool AFinalPuzzleController::TryUseLensSlot(int32 Slot, UInventoryComponent* Inventory)
+bool AFinalPuzzleController::TryUseLensSlot(
+	int32 Slot,
+	UInventoryComponent* Inventory,
+	FName SelectedLensID)
 {
-	if (!HasAuthority() || !Inventory || IsPuzzleSolved() || !LensSlots.IsValidIndex(Slot))
+	// 서버에서만 실행하고 유효한 슬롯인지 확인
+	if (!HasAuthority() || !Inventory ||
+		IsPuzzleSolved() || !LensSlots.IsValidIndex(Slot))
 	{
 		return false;
 	}
-	if (LastSlotLens.Num() != LensSlots.Num())
-	{
-		LastSlotLens.Init(EFinalLensType::None, LensSlots.Num());
-	}
 
-	// 끼운 렌즈는 인벤토리로 반환
+	// 이미 렌즈가 장착된 슬롯이면 기존 렌즈 회수
 	if (IsLensType(LensSlots[Slot]))
 	{
-		EFinalLensType Removed;
-		if (Inventory->GetItemCount() >= Inventory->MaxSlots || !TryRemoveLensFromSlot(Slot, Removed))
+		EFinalLensType RemovedLens;
+
+		if (Inventory->GetItemCount() >= Inventory->MaxSlots ||
+			!TryRemoveLensFromSlot(Slot, RemovedLens))
 		{
 			return false;
 		}
-		if (!Inventory->AddItem(GetLensItemId(Removed)))
+
+		if (!Inventory->AddItem(GetLensItemId(RemovedLens)))
 		{
-			ensure(TrySetLensSlot(Slot, Removed));
+			ensure(TrySetLensSlot(Slot, RemovedLens));
 			return false;
 		}
-		LastSlotLens[Slot] = Removed;
+
 		return true;
 	}
 
-	// 빈 슬롯은 별→달→해 순서로 다음 렌즈 장착
-	const EFinalLensType Cycle[3] = { EFinalLensType::Star, EFinalLensType::Moon, EFinalLensType::Sun };
-	int32 Start = 0;
-	for (int32 Index = 0; Index < 3; ++Index)
+	// 인벤토리에서 선택한 렌즈 ID를 렌즈 타입으로 변환
+	EFinalLensType SelectedLens = EFinalLensType::None;
+
+	if (SelectedLensID == TEXT("StarLens"))
 	{
-		if (Cycle[Index] == LastSlotLens[Slot])
-		{
-			Start = Index + 1;
-		}
+		SelectedLens = EFinalLensType::Star;
 	}
-	for (int32 Step = 0; Step < 3; ++Step)
+	else if (SelectedLensID == TEXT("MoonLens"))
 	{
-		const EFinalLensType Lens = Cycle[(Start + Step) % 3];
-		const FName Item = GetLensItemId(Lens);
-		if (!Inventory->HasItem(Item) || !CanSetLensSlot(Slot, Lens) || !Inventory->RemoveItem(Item))
-		{
-			continue;
-		}
-		if (!TrySetLensSlot(Slot, Lens))
-		{
-			ensure(Inventory->AddItem(Item));
-			return false;
-		}
-		LastSlotLens[Slot] = Lens;
-		return true;
+		SelectedLens = EFinalLensType::Moon;
 	}
-	return false;
+	else if (SelectedLensID == TEXT("SunLens"))
+	{
+		SelectedLens = EFinalLensType::Sun;
+	}
+	else
+	{
+		return false;
+	}
+
+	// 서버에서 실제 렌즈 보유 여부와 장착 가능 여부 확인
+	if (!Inventory->HasItem(SelectedLensID) ||
+		!CanSetLensSlot(Slot, SelectedLens))
+	{
+		return false;
+	}
+
+	// 인벤토리에서 렌즈 제거
+	if (!Inventory->RemoveItem(SelectedLensID))
+	{
+		return false;
+	}
+
+	// 영사기 슬롯에 렌즈 장착
+	if (!TrySetLensSlot(Slot, SelectedLens))
+	{
+		// 장착에 실패하면 인벤토리로 복구
+		ensure(Inventory->AddItem(SelectedLensID));
+		return false;
+	}
+
+	return true;
 }
 
 void AFinalPuzzleController::SetLightPower(APawn* Pawn, bool bPowered)

@@ -46,6 +46,7 @@ public:
 	bool bUseLinkedLightInput = false;
 	// 전용 PIE 맵에서만 시험 렌즈 지급
 	UPROPERTY(EditInstanceOnly, Category="Final Puzzle|Test")
+	// 테스트용 아이템 지급
 	bool bProvideTestLenses = false;
 	UFUNCTION(BlueprintPure, Category="Final Puzzle|Play")
 	bool IsLinkedLightPowered() const { return bLinkedLightPowered; }
@@ -67,7 +68,11 @@ public:
 	bool HasAllLensesInstalled() const;
 	void SetLightPower(APawn* Pawn, bool bPowered);
 	// 렌즈가 있으면 반환, 비어 있으면 가진 렌즈를 순서대로 장착
-	bool TryUseLensSlot(int32 Slot, class UInventoryComponent* Inventory);
+	bool TryUseLensSlot(
+		int32 Slot,
+		class UInventoryComponent* Inventory,
+		FName SelectedLensID
+	);
 	static FName GetLensItemId(EFinalLensType Lens);
 	virtual void Tick(float DeltaTime) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;

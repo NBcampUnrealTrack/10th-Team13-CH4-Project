@@ -19,6 +19,27 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Inventory")
     void RefreshInventory();
 
+    // 지정한 인벤토리 슬롯의 아이템 ID 반환
+    UFUNCTION(BlueprintPure, Category = "Inventory")
+    FName GetItemIDAtSlot(int32 SlotIndex) const;
+
+    // 인벤토리 슬롯을 클릭했을 때 호출
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Lens")
+    void SelectLensByIndex(int32 SlotIndex);
+
+    // 현재 선택한 렌즈 ID
+    UPROPERTY(BlueprintReadOnly, Category = "Inventory|Lens")
+    FName SelectedLensID = NAME_None;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Inventory|Lens")
+    int32 SelectedLensSlotIndex = INDEX_NONE;
+
+    UFUNCTION(BlueprintImplementableEvent, Category = "Inventory|Lens")
+    void OnLensSelectionChanged();
+
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Lens")
+    void ClearLensSelection();
+
 protected:
     virtual void NativeConstruct() override;
     virtual void NativeDestruct() override;
