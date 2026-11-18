@@ -72,6 +72,11 @@ void UInventoryWidgetBase::HandleInventoryChanged()
         }
     }
 
+    if (InventoryComponent)
+    {
+        InventoryComponent->SetSelectedLens(SelectedLensID);
+    }
+
     OnLensSelectionChanged();
 }
 
@@ -179,6 +184,14 @@ void UInventoryWidgetBase::SelectLensByIndex(int32 SlotIndex)
     SelectedLensID = ItemID;
     SelectedLensSlotIndex = SlotIndex;
 
+    // 선택한 렌즈를 인벤토리 컴포넌트에도 저장
+    if (InventoryComponent)
+    {
+        InventoryComponent->SetSelectedLens(SelectedLensID);
+    }
+
+    OnLensSelectionChanged();
+
     UE_LOG(LogTemp, Log,
         TEXT("[InventoryUI] Selected Lens: %s"),
         *SelectedLensID.ToString());
@@ -188,6 +201,11 @@ void UInventoryWidgetBase::ClearLensSelection()
 {
     SelectedLensID = NAME_None;
     SelectedLensSlotIndex = INDEX_NONE;
+
+    if (InventoryComponent)
+    {
+        InventoryComponent->SetSelectedLens(NAME_None);
+    }
 
     OnLensSelectionChanged();
 }

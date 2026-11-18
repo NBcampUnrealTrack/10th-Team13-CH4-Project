@@ -72,6 +72,25 @@ void UInventoryComponent::OnRep_Items(){
     UE_LOG(LogTemp, Log, TEXT("[Inventory] Items updated: %d"), Items.Num());
 }
 
+void UInventoryComponent::SetSelectedLens(FName LensID)
+{
+    if (LensID != TEXT("StarLens") &&
+        LensID != TEXT("MoonLens") &&
+        LensID != TEXT("SunLens"))
+    {
+        SelectedLensID = NAME_None;
+        return;
+    }
+
+    if (!HasItem(LensID))
+    {
+        SelectedLensID = NAME_None;
+        return;
+    }
+
+    SelectedLensID = LensID;
+}
+
 void UInventoryComponent::GetLifetimeReplicatedProps(
     TArray<FLifetimeProperty>& OutLifetimeProps
 ) const
