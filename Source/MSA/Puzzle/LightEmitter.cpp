@@ -108,7 +108,6 @@ void ALightEmitter::BeginPlay()
 			});
 		if (!Mesh)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("%s: Missing lens slot component %s"), *GetName(), *SlotName.ToString());
 			LensSlots.Reset();
 			return;
 		}
@@ -118,8 +117,6 @@ void ALightEmitter::BeginPlay()
 			UStaticMesh* DefaultMesh = LoadObject<UStaticMesh>(nullptr, DefaultLensMeshPaths[Slot]);
 			if (!DefaultMesh || !(*Mesh)->SetStaticMesh(DefaultMesh))
 			{
-				UE_LOG(LogTemp, Warning, TEXT("%s: Could not set default lens mesh for %s"),
-					*GetName(), *SlotName.ToString());
 				LensSlots.Reset();
 				return;
 			}
@@ -575,7 +572,17 @@ void ALightEmitter::UpdateBeam()
 	
 	if (BeamVFX)
 	{
-		BeamVFX->SetBeamPath(BeamPath);
+		if (bTutorialBeam && !bM4BeamPowered && IsValid(TutorialProjectionVisual) &&
+			!TutorialProjectionVisual->IsHidden())
+		{
+			// Keep the puzzle trace and receiver logic intact. Aim the visible tutorial beam at the projected clue.
+			const FVector TutorialPath[] = {BeamPath[0], TutorialProjectionVisual->GetActorLocation()};
+			BeamVFX->SetBeamPath(TutorialPath);
+		}
+		else
+		{
+			BeamVFX->SetBeamPath(BeamPath);
+		}
 	}
 	UpdateReceiver(CurrentReceiver);
 }

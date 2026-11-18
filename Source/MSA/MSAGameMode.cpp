@@ -35,17 +35,11 @@ void AMSAGameMode::HandleStartingNewPlayer_Implementation(
 
     if (CurrentMap != TEXT("MainLevel"))
     {
-        UE_LOG(
-            LogTemp,
-            Log,
-            TEXT("Waiting for world role selection.")
-        );
         return;
     }
 
     if (AIntroSequenceDirector::IsMainIntroBlocking(GetWorld()))
     {
-        UE_LOG(LogTemp, Log, TEXT("Waiting for the MainLevel intro before spawning the real player."));
         return;
     }
 
@@ -55,11 +49,6 @@ void AMSAGameMode::HandleStartingNewPlayer_Implementation(
     if (!MSAState ||
         MSAState->GetPlayerWorld() == EPlayerWorld::Unassigned)
     {
-        UE_LOG(
-            LogTemp,
-            Warning,
-            TEXT("Cannot spawn: world role is unassigned.")
-        );
         return;
     }
 
@@ -83,7 +72,6 @@ AActor* AMSAGameMode::ChoosePlayerStart_Implementation(
 
     if (!MSAState)
     {
-        UE_LOG(LogTemp, Error, TEXT("Cannot choose start: MSAPlayerState is missing."));
         return nullptr;
     }
 
@@ -109,24 +97,9 @@ AActor* AMSAGameMode::ChoosePlayerStart_Implementation(
 
         if (Start->PlayerStartTag == RequiredTag)
         {
-            UE_LOG(
-                LogTemp,
-                Log,
-                TEXT("Selected start: %s / Tag: %s"),
-                *Start->GetName(),
-                *RequiredTag.ToString()
-            );
-
             return Start;
         }
     }
-
-    UE_LOG(
-        LogTemp,
-        Error,
-        TEXT("PlayerStart not found for tag: %s"),
-        *RequiredTag.ToString()
-    );
 
     return nullptr;
 }
@@ -178,11 +151,6 @@ void AMSAGameMode::TrySwapRoles(
     // 두 사람이 있어야 서로 교대 가능
     if (Players.Num() != 2)
     {
-        UE_LOG(
-            LogTemp,
-            Warning,
-            TEXT("Cannot swap roles: two players are required.")
-        );
         return;
     }
 
@@ -203,11 +171,6 @@ void AMSAGameMode::TrySwapRoles(
 
         if (!PC || PC->GetPawn())
         {
-            UE_LOG(
-                LogTemp,
-                Warning,
-                TEXT("Cannot swap roles: players must be in the lobby.")
-            );
             return;
         }
     }
@@ -232,8 +195,6 @@ void AMSAGameMode::TrySwapRoles(
 
     Players[0]->SetPlayerWorld(SecondWorld);
     Players[1]->SetPlayerWorld(FirstWorld);
-
-    UE_LOG(LogTemp, Log, TEXT("Player world roles swapped."));
 }
 
 void AMSAGameMode::TryConfirmWorldRole(
@@ -246,17 +207,6 @@ void AMSAGameMode::TryConfirmWorldRole(
         return;
     }
 
-    UE_LOG(
-        LogTemp,
-        Warning,
-        TEXT("Role request: Controller=%s / Role=%d / Pawn=%s / Players=%d"),
-        *GetNameSafe(RequestingPlayer),
-        static_cast<int32>(DesiredWorld),
-        *GetNameSafe(
-            RequestingPlayer ? RequestingPlayer->GetPawn() : nullptr
-        ),
-        GameState ? GameState->PlayerArray.Num() : -1
-    );
     if (!RequestingPlayer || !GameState || RequestingPlayer->GetPawn())
     {
         return;
@@ -296,7 +246,6 @@ void AMSAGameMode::TryConfirmWorldRole(
 
         if (OtherState->GetPlayerWorld() == DesiredWorld)
         {
-            UE_LOG(LogTemp, Warning, TEXT("World role is already taken."));
             return;
         }
 
@@ -307,15 +256,6 @@ void AMSAGameMode::TryConfirmWorldRole(
     }
 
     RequestingState->SetPlayerWorld(DesiredWorld);
-
-    UE_LOG(
-        LogTemp,
-        Log,
-        TEXT("World role confirmed: %s"),
-        DesiredWorld == EPlayerWorld::Reality
-        ? TEXT("Reality")
-        : TEXT("Mirror")
-    );
 
     if (GameState->PlayerArray.Num() != 2 ||
         !OtherPlayer || OtherPlayer->GetPawn())
@@ -337,12 +277,6 @@ void AMSAGameMode::TryConfirmWorldRole(
     if (!bTravelStarted)
     {
         bTravelToMainStarted = false;
-
-        UE_LOG(
-            LogTemp,
-            Error,
-            TEXT("Failed to start travel to the intro.")
-        );
     }
 }
 

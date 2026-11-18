@@ -269,9 +269,6 @@ void AConstellationGlobe::SelectPattern()
       ActiveEdges.Add(Edge);
     }
   }
-
-  UE_LOG(LogTemp, Log, TEXT("Selected constellation: %s"),
-    *SelectedPatternId.ToString());
 }
 
 void AConstellationGlobe::Tick(float DeltaTime)
@@ -370,13 +367,6 @@ void AConstellationGlobe::UpdateAlignment(float DeltaTime)
 
     // SunLens 자동 지급 제거
     // 아이템은 BP_PickupItem을 통해 E키로 획득
-
-    UE_LOG(
-        LogTemp,
-        Log,
-        TEXT("Constellation solved: %s"),
-        *SelectedPatternId.ToString()
-    );
 
     // 기존 마법 문양판 해금 기능 유지
     if (IsValid(LinkedPatternBoard))
@@ -514,13 +504,6 @@ void AConstellationGlobe::OnRep_IsSolved()
     OpenSolvedDrawer();
     if (bIsSolved)
     {
-        UE_LOG(
-            LogTemp,
-            Log,
-            TEXT("%s: constellation solved state received."),
-            *GetName()
-        );
-
         OnConstellationSolved(SelectedPatternId);
     }
 }

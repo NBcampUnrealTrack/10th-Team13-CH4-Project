@@ -31,7 +31,6 @@ void UConstellationGlobeVFXComponent::BeginPlay()
 	if (!Cast<AConstellationGlobe>(GetOwner()) || !GetOwner()->GetRootComponent() ||
 		!SphereMesh || !PlaneMesh || !StarMaterial || !LinkMaterial)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("ConstellationGlobeVFX: attach the configured BP to a constellation globe."));
 		Deactivate();
 		return;
 	}

@@ -157,7 +157,6 @@ void AConstellationChessBoard::ActivatePattern(FName PatternId)
 	const TArray<FIntPoint>* AnswerPath = FindAnswerPath(PatternId);
 	if (!AnswerPath)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[Chess] Unknown constellation: %s"), *PatternId.ToString());
 		return;
 	}
 
@@ -251,7 +250,6 @@ bool AConstellationChessBoard::TryMove(EPlayerWorld PlayerWorld, const FIntPoint
 	{
 		if (IsSolved())
 		{
-			UE_LOG(LogTemp, Log, TEXT("Puzzle solved!"));
 			if (IsValid(RewardDrawer))
 			{
 				RewardDrawer->OpenReward();
@@ -259,14 +257,6 @@ bool AConstellationChessBoard::TryMove(EPlayerWorld PlayerWorld, const FIntPoint
 
 			// StarLens 자동 지급 제거
 			// 아이템은 E키로 직접 획득
-		}
-		else
-		{
-			UE_LOG(
-				LogTemp,
-				Log,
-				TEXT("Goal reached, but the path is different")
-			);
 		}
 	}
 
@@ -467,9 +457,6 @@ bool AConstellationChessBoard::CacheTiles()
 
 			if (!Found)
 			{
-				//이름이 빠졌으면 어느 타일인지 로그에 남기기
-				UE_LOG(LogTemp, Warning, TEXT("%s: Missing tile %s"),
-					*GetName(), *TileName.ToString());
 				Tiles.Reset();
 				return false;
 			}

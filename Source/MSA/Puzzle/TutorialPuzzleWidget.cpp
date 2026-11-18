@@ -1,7 +1,6 @@
 #include "TutorialPuzzleWidget.h"
 
 #include "Components/Button.h"
-#include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "LightEmitter.h"
@@ -25,8 +24,6 @@ void UTutorialPuzzleWidget::NativeConstruct()
 	Bind(TEXT("Btn_Whale"), TEXT("SelectWhale"));
 	Bind(TEXT("Btn_Fox"), TEXT("SelectFox"));
 	Bind(TEXT("Btn_Crown"), TEXT("SelectCrown"));
-	Bind(TEXT("Btn_Bow"), TEXT("SelectBow"));
-	Bind(TEXT("Btn_Sailboat"), TEXT("SelectSailboat"));
 }
 
 void UTutorialPuzzleWidget::Open(ALightEmitter* Emitter)
@@ -88,12 +85,6 @@ void UTutorialPuzzleWidget::ShowResult(bool bCorrect)
 	{
 		Close();
 	}
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(INDEX_NONE, 2.0f,
-			bCorrect ? FColor::Green : FColor::Red,
-			bCorrect ? TEXT("Tutorial solved!") : TEXT("Wrong symbol. Try again."));
-	}
 }
 
 void UTutorialPuzzleWidget::Submit(FName Symbol)
@@ -108,5 +99,3 @@ void UTutorialPuzzleWidget::SelectSwan() { Submit(TEXT("Swan")); }
 void UTutorialPuzzleWidget::SelectWhale() { Submit(TEXT("Whale")); }
 void UTutorialPuzzleWidget::SelectFox() { Submit(TEXT("Fox")); }
 void UTutorialPuzzleWidget::SelectCrown() { Submit(TEXT("Crown")); }
-void UTutorialPuzzleWidget::SelectBow() { Submit(TEXT("Bow")); }
-void UTutorialPuzzleWidget::SelectSailboat() { Submit(TEXT("Sailboat")); }

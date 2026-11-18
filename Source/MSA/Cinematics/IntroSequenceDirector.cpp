@@ -46,7 +46,8 @@ AIntroSequenceDirector::AIntroSequenceDirector(const FObjectInitializer& ObjectI
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
 	bAlwaysRelevant = true;
-	SetReplicatePlayback(true);
+	bReplicatePlayback = true;
+	bReplicates = true;
 	PlaybackSettings.bAutoPlay = false;
 	PlaybackSettings.bPauseAtEnd = false;
 	PlaybackSettings.LoopCount.Value = 0;
@@ -155,13 +156,13 @@ bool AIntroSequenceDirector::BeginMainIntro()
 	ApplySceneOverrides();
 	if (!CaptureRequiredStreamingState())
 	{
-		FailIntro(TEXT("MainLevel is missing its authored performance or Reality decor streaming level."));
+		FailIntro();
 		return false;
 	}
 	ULevelSequence* SequenceAsset = MainIntroSequence.LoadSynchronous();
 	if (!SequenceAsset)
 	{
-		FailIntro(TEXT("MainIntroSequence could not be loaded."));
+		FailIntro();
 		return false;
 	}
 	SetSequence(SequenceAsset);
@@ -273,7 +274,6 @@ void AIntroSequenceDirector::CleanupMainIntro(bool bKeepBlack)
 		else
 		{
 			Player->TearDown();
-			UE_LOG(LogTemp, Warning, TEXT("Intro player is not UIntroLevelSequencePlayer; completed asset may stay resident."));
 		}
 	}
 	RestoreSceneOverrides();
@@ -321,7 +321,6 @@ void AIntroSequenceDirector::CompleteMainIntro()
 			Mode->HandleStartingNewPlayer(It->Get());
 		}
 	}
-	UE_LOG(LogTemp, Log, TEXT("INTRO_MAIN_COMPLETE: same MainLevel retained; real player spawning released."));
 }
 
 void AIntroSequenceDirector::OnRep_MainIntroCompleted()
@@ -618,18 +617,17 @@ void AIntroSequenceDirector::OnSequenceFinished()
 		if (PreviewState && PreviewState->GetPlayerWorld() == EPlayerWorld::Unassigned)
 		{
 			bStandalonePreviewComplete = true;
-			UE_LOG(LogTemp, Log, TEXT("INTRO_PREVIEW_COMPLETE: unassigned standalone preview stays in the intro map; no gameplay travel."));
 			return;
 		}
 	}
 	bTravelStarted = true;
 	if (!GetWorld()->ServerTravel(TEXT("/Game/MainLevel/Maps/MainLevel?PlaySpawnTour=1")))
 	{
-		FailIntro(TEXT("ServerTravel to MainLevel failed; intro remains black. Check map availability and network travel logs."));
+		FailIntro();
 	}
 }
 
-void AIntroSequenceDirector::FailIntro(const TCHAR* Reason)
+void AIntroSequenceDirector::FailIntro()
 {
 	if (bFailed)
 	{
@@ -643,8 +641,6 @@ void AIntroSequenceDirector::FailIntro(const TCHAR* Reason)
 	}
 	HoldLocalViewsBlack();
 	CleanupMainIntro(true);
-	UE_LOG(LogTemp, Error, TEXT("INTRO_FAILED [%s]: %s No automatic gameplay start; leave/rejoin the session after correcting the error."),
-		*GetName(), Reason);
 }
 
 void AIntroSequenceDirector::OnRep_Failed()
@@ -657,7 +653,6 @@ void AIntroSequenceDirector::OnRep_Failed()
 		}
 		HoldLocalViewsBlack();
 		CleanupMainIntro(true);
-		UE_LOG(LogTemp, Error, TEXT("INTRO_FAILED: server stopped the intro; leave/rejoin after checking server logs."));
 	}
 }
 
@@ -703,7 +698,7 @@ void AIntroSequenceDirector::Tick(float DeltaSeconds)
 		WaitingSeconds += SafeDelta;
 		if (WaitingSeconds > FMath::Max(5.f, ReadinessTimeoutSeconds))
 		{
-			FailIntro(TEXT("Timed out waiting for both roles, loaded client worlds, visible streaming levels, or the sequence asset."));
+			FailIntro();
 			return;
 		}
 		if (!GetSequence() || !Player || !ArePlayersAndLevelsReady())
@@ -719,21 +714,20 @@ void AIntroSequenceDirector::Tick(float DeltaSeconds)
 		const double Duration = Player->GetDuration().AsSeconds();
 		if (!FMath::IsFinite(Duration) || Duration <= 0.0)
 		{
-			FailIntro(TEXT("The intro sequence has no valid positive playback duration."));
+			FailIntro();
 			return;
 		}
 		PlaybackDeadline = static_cast<float>(Duration / FMath::Max(.01f, FMath::Abs(Player->GetPlayRate())))
 			+ FMath::Max(5.f, PlaybackTimeoutPadding);
 		bPlaybackRequested = true;
 		Player->Play();
-		UE_LOG(LogTemp, Log, TEXT("INTRO_STARTED: loaded-world/streaming barrier passed, duration %.2fs."), Duration);
 	}
 	else
 	{
 		PlaybackSeconds += SafeDelta;
 		if (PlaybackSeconds > PlaybackDeadline)
 		{
-			FailIntro(TEXT("Sequence completion watchdog expired. Check playback, duration, and OnFinished before restarting the session."));
+			FailIntro();
 		}
 	}
 }

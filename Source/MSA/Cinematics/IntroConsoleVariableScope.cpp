@@ -5,8 +5,6 @@
 #include "UObject/ObjectKey.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogIntroConsoleVariableScope, Log, All);
-
 namespace
 {
 struct FIntroConsoleVariableSnapshot
@@ -41,8 +39,6 @@ void RestoreVariable(FName Name, const FIntroConsoleVariableSnapshot& Snapshot)
     IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(*Name.ToString());
     if (!Variable || Variable->TestFlags(ECVF_Unregistered))
     {
-        UE_LOG(LogIntroConsoleVariableScope, Warning,
-            TEXT("Cannot restore intro CVar '%s': it is no longer registered."), *Name.ToString());
         return;
     }
 
@@ -58,13 +54,6 @@ void RestoreVariable(FName Name, const FIntroConsoleVariableSnapshot& Snapshot)
     const uint32 CurrentFlags = static_cast<uint32>(Variable->GetFlags());
     Variable->SetFlags(static_cast<EConsoleVariableFlags>(
         (CurrentFlags & ~static_cast<uint32>(ECVF_SetByMask)) | static_cast<uint32>(Snapshot.SetBy)));
-
-    if (Variable->GetString() != Snapshot.Value)
-    {
-        UE_LOG(LogIntroConsoleVariableScope, Warning,
-            TEXT("Intro CVar '%s' did not retain its saved value '%s' after restoration (now '%s')."),
-            *Name.ToString(), *Snapshot.Value, *Variable->GetString());
-    }
 }
 
 void ReleaseOwner(FIntroConsoleVariableState& State, const FObjectKey& OwnerKey)
@@ -123,7 +112,6 @@ void FIntroConsoleVariableScope::Acquire(const UObject* Owner, const TArray<FNam
     PruneExpiredOwners(State);
     if (!IsValid(Owner))
     {
-        UE_LOG(LogIntroConsoleVariableScope, Warning, TEXT("Cannot acquire intro CVar scope for an invalid owner."));
         return;
     }
 
@@ -141,8 +129,6 @@ void FIntroConsoleVariableScope::Acquire(const UObject* Owner, const TArray<FNam
             : IConsoleManager::Get().FindConsoleVariable(*Name.ToString());
         if (!Variable || Variable->TestFlags(ECVF_Unregistered))
         {
-            UE_LOG(LogIntroConsoleVariableScope, Warning,
-                TEXT("Cannot snapshot undefined intro CVar '%s'."), *Name.ToString());
             continue;
         }
 

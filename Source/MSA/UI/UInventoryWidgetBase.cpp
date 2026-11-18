@@ -22,8 +22,6 @@ void UInventoryWidgetBase::NativeConstruct()
 
     if (!InventoryComponent)
     {
-        UE_LOG(LogTemp, Warning,
-            TEXT("[InventoryUI] InventoryComponent not found"));
         return;
     }
 
@@ -191,10 +189,6 @@ void UInventoryWidgetBase::SelectLensByIndex(int32 SlotIndex)
     }
 
     OnLensSelectionChanged();
-
-    UE_LOG(LogTemp, Log,
-        TEXT("[InventoryUI] Selected Lens: %s"),
-        *SelectedLensID.ToString());
 }
 
 void UInventoryWidgetBase::ClearLensSelection()

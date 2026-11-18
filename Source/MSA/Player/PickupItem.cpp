@@ -60,13 +60,6 @@ bool APickupItem::TryPickup(AArukielCharacter* Character)
         return false;
     }
 
-    UE_LOG(
-        LogTemp,
-        Log,
-        TEXT("[Pickup] Acquired: %s"),
-        *ItemID.ToString()
-    );
-
     OnPickedUp.Broadcast();
     Destroy();
 

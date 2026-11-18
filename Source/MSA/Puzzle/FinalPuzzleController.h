@@ -201,7 +201,6 @@ private:
 	static bool ReceivesFrom(const ALightReceiver* Receiver, const ALightEmitter* Emitter);
 	uint64 LastLensChangeFrame = 0;
 	bool bSolvedEventSent = false;
-	FString LastInspectLog;
 	void ShowClearScreen();
 	UFUNCTION()
 	void OnRep_LensSlots();
