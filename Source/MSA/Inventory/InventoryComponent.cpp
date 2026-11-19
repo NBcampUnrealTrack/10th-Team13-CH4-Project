@@ -1,6 +1,7 @@
 
 #include "MSA/Inventory/InventoryComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "GameFramework/Pawn.h"
 
 UInventoryComponent::UInventoryComponent(){
 
@@ -29,7 +30,7 @@ bool UInventoryComponent::AddItem(FName ItemID){
 
     Items.Add(ItemID);
 
-    OnInventoryChanged.Broadcast();
+    BroadcastLocalInventoryChanged();
 
     return true;
 }
@@ -48,7 +49,7 @@ bool UInventoryComponent::RemoveItem(FName ItemID){
 
     Items.RemoveSingle(ItemID);
 
-    OnInventoryChanged.Broadcast();
+    BroadcastLocalInventoryChanged();
 
     return true;
 }
@@ -61,9 +62,18 @@ int32 UInventoryComponent::GetItemCount() const{
     return Items.Num();
 }
 
-void UInventoryComponent::OnRep_Items(){
+void UInventoryComponent::OnRep_Items()
+{
+    BroadcastLocalInventoryChanged();
+}
 
-    OnInventoryChanged.Broadcast();
+void UInventoryComponent::BroadcastLocalInventoryChanged()
+{
+    const APawn* Pawn = Cast<APawn>(GetOwner());
+    if (!Pawn || Pawn->IsLocallyControlled())
+    {
+        OnInventoryChanged.Broadcast();
+    }
 }
 
 void UInventoryComponent::SetSelectedLens(FName LensID)
@@ -91,5 +101,5 @@ void UInventoryComponent::GetLifetimeReplicatedProps(
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-    DOREPLIFETIME(UInventoryComponent, Items);
+    DOREPLIFETIME_CONDITION(UInventoryComponent, Items, COND_OwnerOnly);
 }

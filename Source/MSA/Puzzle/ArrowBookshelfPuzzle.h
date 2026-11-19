@@ -55,6 +55,8 @@ public:
         FString& OutMessage
     );
 
+    bool IsWithinInputRange(const FVector& PlayerLocation) const;
+
     bool IsInputComponent(
         const UPrimitiveComponent* Component
     ) const;

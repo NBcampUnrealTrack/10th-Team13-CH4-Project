@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "../MSATypes.h"
 #include "FinalPuzzleController.generated.h"
 
 class ALightEmitter;
@@ -76,6 +77,7 @@ public:
 	bool ContainsInteractionTarget(const AActor* Target) const;
 	bool CanInteractWithLensEmitter(const ALightEmitter* Emitter) const;
 	bool HasAllLensesInstalled() const;
+	ALightEmitter* GetLightInputEmitter(EPlayerWorld PlayerWorld) const;
 	void SetLightPower(APawn* Pawn, bool bPowered);
 	// 렌즈가 있으면 반환, 비어 있으면 가진 렌즈를 순서대로 장착
 	bool TryUseLensSlot(
@@ -213,9 +215,11 @@ private:
 	bool bFinalModeApplied = false;
 	UFUNCTION()
 	void OnRep_FinalModeActive();
-	TWeakObjectPtr<APawn> PowerOwner;
+	TWeakObjectPtr<APawn> RealityLightCaster;
+	TWeakObjectPtr<APawn> MirrorLightCaster;
 	// 슬롯별 마지막 렌즈, 다음 장착 순서 기준
 	TArray<EFinalLensType> LastSlotLens;
+	EPlayerWorld GetActiveLightWorld() const;
 	void UpdateLinkedLight();
 	bool HasValidBoards() const;
 	void ApplyLensVisuals();

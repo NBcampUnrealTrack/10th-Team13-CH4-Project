@@ -50,4 +50,5 @@ private:
 	void OnRep_Open();
 
 	void CloseAfterPickup();
+	void NotifyDrawerWorld() const;
 };

@@ -1,6 +1,5 @@
 #include "PlayerLightMagicVFXComponent.h"
 
-#include "../MSAPlayerState.h"
 #include "../Puzzle/FinalPuzzleInteractionComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -301,10 +300,8 @@ void UPlayerLightMagicVFXComponent::UpdateAim(FVector& Origin, FVector& Target, 
 	{
 		OriginComponent->SetWorldLocationAndRotation(Origin, AimRotation);
 	}
-	const AMSAPlayerState* State = Pawn->GetPlayerState<AMSAPlayerState>();
 	const UCameraComponent* Camera = Pawn->FindComponentByClass<UCameraComponent>();
-	const bool bCameraTrace = State && State->GetPlayerWorld() == EPlayerWorld::Mirror && Camera;
-	const FVector Start = bCameraTrace ? Camera->GetComponentLocation() : Origin;
+	const FVector Start = Camera ? Camera->GetComponentLocation() : Origin;
 	Target = Start + AimRotation.Vector() * MagicRange;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerLightMagicVisual), false, Pawn);
 	FHitResult Hit;

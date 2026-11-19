@@ -1,5 +1,6 @@
 #include "ConstellationChessBoard.h"
 #include "PuzzleRewardDrawer.h"
+#include "../Environment/MSAHintBookshelf.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -11,7 +12,6 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
-#include "EngineUtils.h"
 
 namespace
 {
@@ -310,6 +310,7 @@ void AConstellationChessBoard::BeginPlay()
 {
 	Super::BeginPlay();
 
+	AlignMirrorCameraWithHintShelf();
 	if (!CacheTiles())
 	{
 		return;
@@ -460,6 +461,25 @@ void AConstellationChessBoard::RefreshPieceVisual()
 		? NSLOCTEXT("ChessBoard", "Solved", "Puzzle solved!")
 		: NSLOCTEXT("ChessBoard", "WrongPath", "Wrong path"));
 	ResultText->SetTextRenderColor(bSolved ? FColor::Green : FColor::Red);
+}
+
+void AConstellationChessBoard::AlignMirrorCameraWithHintShelf()
+{
+	if (GetBoardWorld() != EPlayerWorld::Mirror)
+	{
+		return;
+	}
+
+	for (TActorIterator<AMSAHintBookshelf> It(GetWorld()); It; ++It)
+	{
+		if (It->bMirrorWorld && It->bShowHalfBookAnswer && It->LinkedBoard == this)
+		{
+			// Screen-up points toward the shelf while the camera keeps a true top-down view.
+			const FVector TowardShelf = -It->GetActorRightVector();
+			TopViewCamera->SetWorldRotation(FRotator(-90.f, TowardShelf.Rotation().Yaw, 0.f));
+			return;
+		}
+	}
 }
 
 bool AConstellationChessBoard::CacheTiles()

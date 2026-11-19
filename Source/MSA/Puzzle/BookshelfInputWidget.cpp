@@ -12,6 +12,7 @@
 #include "Engine/Texture2D.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "TimerManager.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Styling/SlateTypes.h"
 #include "UObject/ConstructorHelpers.h"
@@ -85,6 +86,7 @@ TSharedRef<SWidget> UBookshelfInputWidget::RebuildWidget()
 		auto AddButton = [this, Canvas, &ButtonStyle](FVector2D Position, FVector2D Dimensions)
 		{
 			UButton* Button = WidgetTree->ConstructWidget<UButton>();
+			Button->SetClickMethod(EButtonClickMethod::MouseDown);
 			Button->SetStyle(ButtonStyle);
 			Place(Canvas, Button, Position, Dimensions);
 			return Button;
@@ -94,16 +96,6 @@ TSharedRef<SWidget> UBookshelfInputWidget::RebuildWidget()
 		AddButton(FVector2D(926, 453), FVector2D(220, 190))->OnClicked.AddDynamic(this, &ThisClass::EnterDown);
 		AddButton(FVector2D(1198, 453), FVector2D(220, 190))->OnClicked.AddDynamic(this, &ThisClass::EnterLeft);
 
-		UButton* CloseButton = AddButton(FVector2D(1794, 28), FVector2D(90, 80));
-		CloseButton->OnClicked.AddDynamic(this, &ThisClass::CloseClicked);
-		UTextBlock* CloseLabel = WidgetTree->ConstructWidget<UTextBlock>();
-		CloseLabel->SetText(FText::FromString(TEXT("\u00D7")));
-		FSlateFontInfo CloseFont = CloseLabel->GetFont();
-		CloseFont.Size = 46;
-		CloseLabel->SetFont(CloseFont);
-		CloseLabel->SetColorAndOpacity(FSlateColor(Gold));
-		CloseLabel->SetJustification(ETextJustify::Center);
-		CloseButton->AddChild(CloseLabel);
 	}
 	return Super::RebuildWidget();
 }
@@ -134,6 +126,7 @@ bool UBookshelfInputWidget::Open(AArrowBookshelfPuzzle* Puzzle)
 	Input.SetWidgetToFocus(FocusWidget);
 	PC->SetInputMode(Input);
 	PC->SetShowMouseCursor(true);
+	SetUserFocus(PC);
 	return true;
 }
 
@@ -185,6 +178,7 @@ void UBookshelfInputWidget::Enter(EBookshelfArrow Arrow)
 	if (Sequence.Num() == 4)
 	{
 		bAwaitingResult = true;
+		GetWorld()->GetTimerManager().SetTimer(SubmissionTimeout, this, &ThisClass::ResetSubmission, 5.f, false);
 		Character->SubmitBookshelfInput(Target.Get(), Sequence);
 	}
 }
@@ -206,15 +200,14 @@ bool UBookshelfInputWidget::ShowResult(AArrowBookshelfPuzzle* Puzzle, bool bCorr
 	{
 		return false;
 	}
+	GetWorld()->GetTimerManager().ClearTimer(SubmissionTimeout);
 	if (bCorrect)
 	{
 		Close();
 	}
 	else
 	{
-		bAwaitingResult = false;
-		Sequence.Reset();
-		UpdateSequence();
+		ResetSubmission();
 		ResultText->SetText(NSLOCTEXT("BookshelfPuzzle", "Incorrect", "순서가 틀렸습니다. 다시 입력하세요."));
 	}
 	return true;
@@ -222,6 +215,10 @@ bool UBookshelfInputWidget::ShowResult(AArrowBookshelfPuzzle* Puzzle, bool bCorr
 
 void UBookshelfInputWidget::Close()
 {
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(SubmissionTimeout);
+	}
 	RemoveFromParent();
 	Target.Reset();
 	if (APlayerController* PC = GetOwningPlayer())
@@ -235,4 +232,12 @@ void UBookshelfInputWidget::EnterUp() { Enter(EBookshelfArrow::Up); }
 void UBookshelfInputWidget::EnterRight() { Enter(EBookshelfArrow::Right); }
 void UBookshelfInputWidget::EnterDown() { Enter(EBookshelfArrow::Down); }
 void UBookshelfInputWidget::EnterLeft() { Enter(EBookshelfArrow::Left); }
-void UBookshelfInputWidget::CloseClicked() { Close(); }
+void UBookshelfInputWidget::ResetSubmission()
+{
+	bAwaitingResult = false;
+	Sequence.Reset();
+	if (IsInViewport())
+	{
+		UpdateSequence();
+	}
+}

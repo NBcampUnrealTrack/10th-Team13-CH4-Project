@@ -1,7 +1,10 @@
 #include "PuzzleRewardDrawer.h"
 
 #include "../Player/PickupItem.h"
-#include "../UI/ItemNotificationWidgetBase.h"
+#include "../MSAPlayerController.h"
+#include "../MSAPlayerState.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerStart.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
@@ -64,6 +67,7 @@ void APuzzleRewardDrawer::OpenReward()
 	bRewardSpawned = true;
 	bOpen = true;
 	OnRep_Open();
+	NotifyDrawerWorld();
 	ForceNetUpdate();
 }
 
@@ -87,8 +91,39 @@ void APuzzleRewardDrawer::OnRep_Open()
 	}
 	Drawer->SetActorLocation(bOpen ? ClosedLocation + OpenOffset : ClosedLocation);
 	bDrawerMoved = bOpen;
-	if (bOpen)
+}
+
+void APuzzleRewardDrawer::NotifyDrawerWorld() const
+{
+	if (OpenNotification.IsEmpty())
 	{
-		UItemNotificationWidgetBase::NotifyLocalPlayers(GetWorld(), OpenNotification);
+		return;
+	}
+
+	const FVector Location = Drawer->GetActorLocation();
+	EPlayerWorld DrawerWorld = EPlayerWorld::Unassigned;
+	double ClosestStart = TNumericLimits<double>::Max();
+	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+	{
+		const EPlayerWorld StartWorld = It->PlayerStartTag == TEXT("Reality") ? EPlayerWorld::Reality
+			: It->PlayerStartTag == TEXT("Mirror") ? EPlayerWorld::Mirror : EPlayerWorld::Unassigned;
+		const double Distance = FVector::DistSquared2D(It->GetActorLocation(), Location);
+		if (StartWorld != EPlayerWorld::Unassigned && Distance < ClosestStart)
+		{
+			DrawerWorld = StartWorld;
+			ClosestStart = Distance;
+		}
+	}
+
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		AMSAPlayerController* PC = Cast<AMSAPlayerController>(It->Get());
+		const AMSAPlayerState* State = PC ? PC->GetPlayerState<AMSAPlayerState>() : nullptr;
+		const bool bMatchingWorld = DrawerWorld != EPlayerWorld::Unassigned &&
+			State && State->GetPlayerWorld() == DrawerWorld;
+		if (PC && (bMatchingWorld || (DrawerWorld == EPlayerWorld::Unassigned && GetNetMode() == NM_Standalone)))
+		{
+			PC->ClientShowDrawerNotification(OpenNotification, DrawerWorld);
+		}
 	}
 }

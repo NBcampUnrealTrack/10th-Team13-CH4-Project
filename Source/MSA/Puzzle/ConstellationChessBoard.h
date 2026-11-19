@@ -121,6 +121,7 @@ private:
 
 	//블루프린트에 배치된 타일을 이름으로 찾아 등록
 	bool CacheTiles();
+	void AlignMirrorCameraWithHintShelf();
 
 	//테스트
 	UPROPERTY(EditInstanceOnly, Category = "Chess Board|Debug")

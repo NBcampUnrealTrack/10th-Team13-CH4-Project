@@ -4,6 +4,8 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/CameraTypes.h"
+#include "../MSAPlayerController.h"
 #include "Components/ArrowComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
@@ -231,6 +233,68 @@ void AArukielCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+bool AArukielCharacter::ConstrainFirstPersonView(FMinimalViewInfo& View) const
+{
+	const UCapsuleComponent* Capsule = GetCapsuleComponent();
+	if (!FirstPersonCamera || !FirstPersonCamera->IsActive() || !GetWorld())
+	{
+		return false;
+	}
+
+	// The camera sphere must cover the near-plane corners, not only the eye position.
+	const double Near = View.GetFinalPerspectiveNearClipPlane();
+	const double HalfFovTan = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(View.FOV, 1.f, 170.f) * 0.5));
+	const double Aspect = FMath::Max(1.0, static_cast<double>(View.AspectRatio));
+	const double CornerFactor = FMath::Sqrt(1.0 + FMath::Square(HalfFovTan) * (1.0 + 1.0 / FMath::Square(Aspect)));
+	const double Radius = FMath::Min(FMath::Max(20.0, Near * CornerFactor + 2.0),
+		static_cast<double>(Capsule->GetScaledCapsuleRadius()) - 1.0);
+	if (Radius <= 2.0)
+	{
+		return false;
+	}
+
+	const FVector Anchor = Capsule->GetComponentLocation();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FirstPersonCamera), false, this);
+	FCollisionResponseParams Responses;
+	Responses.CollisionResponse.SetResponse(ECC_Pawn, ECR_Ignore);
+	FHitResult Hit;
+	const bool bHit = !Anchor.Equals(View.Location) &&
+		GetWorld()->SweepSingleByChannel(Hit, Anchor, View.Location, FQuat::Identity,
+			ECC_Pawn, FCollisionShape::MakeSphere(Radius), Params, Responses);
+	if (bHit)
+	{
+		View.Location = Hit.bStartPenetrating ? Anchor : Hit.Location;
+	}
+
+	const double MaxNear = (Radius - 2.0) / CornerFactor;
+	if (Near > MaxNear)
+	{
+		View.PerspectiveNearClipPlane = MaxNear;
+		return true;
+	}
+	return bHit;
+}
+
+bool AArukielCharacter::IsUsingInteractionCamera() const
+{
+	return PrecisionAimCamera.IsValid() || bIsInspecting || bIsControllingGlobe || bIsControllingChessBoard ||
+		FinalPuzzleInteraction->IsViewingBoard() || FinalPuzzleInteraction->IsViewingLens();
+}
+
+bool AArukielCharacter::IsFirstPersonEquipmentObstructed(const FVector& ViewLocation) const
+{
+	if (!FirstPersonCamera)
+	{
+		return false;
+	}
+
+	const FVector End = ViewLocation + FirstPersonCamera->GetForwardVector() * 55.f +
+		FirstPersonCamera->GetRightVector() * 15.f - FirstPersonCamera->GetUpVector() * 12.f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FirstPersonEquipment), false, this);
+	return GetWorld()->SweepTestByChannel(ViewLocation, End, FQuat::Identity, ECC_Pawn,
+		FCollisionShape::MakeSphere(7.f), Params);
+}
+
 void AArukielCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -268,14 +332,6 @@ void AArukielCharacter::Tick(float DeltaTime)
 		else
 		{
 			StopGlobeControl();
-		}
-	}
-
-	if (bIsLightMagicActive){
-		const UPlayerLightMagicVFXComponent* MagicVFX = FindComponentByClass<UPlayerLightMagicVFXComponent>();
-		if (!MagicVFX || MagicVFX->IsBeamActive())
-		{
-			CheckLightMagicHit();
 		}
 	}
 
@@ -779,71 +835,7 @@ void AArukielCharacter::StopLightMagic(){
 	}
 	bIsLightMagicActive = false;
 
-	PreviousLightHitActor.Reset();
-
 	OnLightMagicAnimationStopped();
-}
-
-void AArukielCharacter::CheckLightMagicHit(){
-
-	if (!LightOrigin || !GetWorld()){
-		return;
-	}
-
-	FVector Start = LightOrigin->GetComponentLocation();
-	FVector Forward = LightOrigin->GetForwardVector();
-	FVector End = Start + Forward * 1000.0f;
-
-	FHitResult HitResult;
-
-	FCollisionQueryParams Params;
-	Params.AddIgnoredActor(this);
-
-	bool bHit = GetWorld()->LineTraceSingleByChannel(
-		HitResult,
-		Start,
-		End,
-		ECC_Visibility,
-		Params
-	);
-
-	AActor* CurrentHitActor = bHit ? HitResult.GetActor() : nullptr;
-	AActor* PreviousActor = PreviousLightHitActor.Get();
-
-	// 이전에 감지한 액터와 현재 액터가 같다면 추가 처리하지 않음
-	if (CurrentHitActor == PreviousActor){
-		return;
-	}
-
-	if (ALightEmitter* Emitter = Cast<ALightEmitter>(CurrentHitActor))
-	{
-		ServerChargeTutorialEmitter(Emitter);
-	}
-
-	PreviousLightHitActor = CurrentHitActor;
-}
-
-void AArukielCharacter::ServerChargeTutorialEmitter_Implementation(ALightEmitter* Emitter)
-{
-	const AMSAPlayerState* State = GetPlayerState<AMSAPlayerState>();
-	if (!IsValid(Emitter) || !LightOrigin || !State ||
-		State->GetPlayerWorld() != EPlayerWorld::Reality)
-	{
-		return;
-	}
-
-	//원래 빛 마법 거리에서 영사기가 첫 충돌 대상일 때만 충전
-	const FVector Start = LightOrigin->GetComponentLocation();
-	const FVector End = Start + LightOrigin->GetForwardVector() * 1000.0f;
-	FCollisionQueryParams Params;
-	Params.AddIgnoredActor(this);
-	FHitResult Hit;
-	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params) &&
-		Hit.GetActor() == Emitter)
-	{
-		Emitter->ChargeFromLightMagic();
-		return;
-	}
 }
 
 void AArukielCharacter::StopMoveInput(const FInputActionValue& Value)
@@ -1093,7 +1085,7 @@ void AArukielCharacter::UpdateInteractionPrompt()
 	{
 		bShouldShow = true;
 		PromptText = FText::Format(
-			NSLOCTEXT("FinalPuzzle", "LensViewControls", "Slot {0}  |  A/D Select  |  E Attach/Remove  |  Esc Exit"),
+			NSLOCTEXT("FinalPuzzle", "LensViewControls", "Slot {0}  |  A/D Select  |  E Attach/Remove  |  P Exit"),
 			FText::AsNumber(FinalPuzzleInteraction->GetSelectedLensSlot() + 1));
 	}
 	else if (!bIsBusy)
@@ -1269,6 +1261,10 @@ void AArukielCharacter::TogglePauseMenu()
 		StopLightMagic();
 	}
 
+	if (AMSAPlayerController* PC = Cast<AMSAPlayerController>(GetController()))
+	{
+		PC->HideClearNotification();
+	}
 	OnPauseMenuRequested();
 }
 
@@ -1786,6 +1782,7 @@ void AArukielCharacter::ServerInteractWithBookshelf_Implementation(
 	{
 		if (MSAState->GetPlayerWorld() == EPlayerWorld::Mirror)
 		{
+			ServerBookshelfSession = Puzzle;
 			ClientOpenBookshelfInput(Puzzle);
 		}
 
@@ -1984,11 +1981,9 @@ void AArukielCharacter::ServerSubmitBookshelfInput_Implementation(
 	const AMSAPlayerState* MSAState =
 		GetPlayerState<AMSAPlayerState>();
 
-	if (!IsValid(Puzzle) || Puzzle->IsSolved() ||
-		!FirstPersonCamera || !GetWorld() ||
-		!MSAState ||
-		MSAState->GetPlayerWorld() != EPlayerWorld::Mirror ||
-		Input.Num() != 4)
+	if (!IsValid(Puzzle) || Puzzle != ServerBookshelfSession.Get() ||
+		!MSAState || MSAState->GetPlayerWorld() != EPlayerWorld::Mirror ||
+		Input.Num() != 4 || !Puzzle->IsWithinInputRange(GetActorLocation()))
 	{
 		ClientReceiveBookshelfResult(Puzzle, false);
 		return;
@@ -2004,33 +1999,11 @@ void AArukielCharacter::ServerSubmitBookshelfInput_Implementation(
 		}
 	}
 
-	const FVector Start =
-		FirstPersonCamera->GetComponentLocation();
-
-	const FVector End =
-		Start + GetBaseAimRotation().Vector() * 300.f;
-
-	FCollisionQueryParams Params;
-	Params.AddIgnoredActor(this);
-
-	FHitResult Hit;
-
-	if (!GetWorld()->LineTraceSingleByChannel(
-		Hit,
-		Start,
-		End,
-		ECC_Visibility,
-		Params
-	) ||
-		Hit.GetActor() != Puzzle ||
-		!Puzzle->IsInputComponent(Hit.GetComponent()))
+	const bool bSuccess = Puzzle->IsSolved() || Puzzle->SubmitSequence(Input);
+	if (bSuccess)
 	{
-		ClientReceiveBookshelfResult(Puzzle, false);
-		return;
+		ServerBookshelfSession.Reset();
 	}
-
-	const bool bSuccess = Puzzle->SubmitSequence(Input);
-
 	ClientReceiveBookshelfResult(Puzzle, bSuccess);
 }
 

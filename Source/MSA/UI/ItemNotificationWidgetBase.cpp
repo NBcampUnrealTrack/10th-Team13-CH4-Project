@@ -35,39 +35,30 @@ namespace
     }
 }
 
-void UItemNotificationWidgetBase::NotifyLocalPlayers(UWorld* World, const FText& Message)
+void UItemNotificationWidgetBase::NotifyPlayer(APlayerController* Player, const FText& Message)
 {
-    if (!World || !World->IsGameWorld() || World->GetNetMode() == NM_DedicatedServer || Message.IsEmpty())
+    if (!Player || !Player->GetLocalPlayer() || Message.IsEmpty())
     {
         return;
     }
 
-    for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+    UItemNotificationWidgetBase* Presenter = FindPresenter(Player);
+    if (!Presenter)
     {
-        APlayerController* Player = It->Get();
-        if (!Player || !Player->GetLocalPlayer())
+        const TSubclassOf<UItemNotificationWidgetBase> WidgetClass = LoadClass<UItemNotificationWidgetBase>(
+            nullptr, TEXT("/Game/UI/WBP_ItemNotification.WBP_ItemNotification_C"));
+        if (!WidgetClass)
         {
-            continue;
+            return;
         }
 
-        UItemNotificationWidgetBase* Presenter = FindPresenter(Player);
-        if (!Presenter)
+        Presenter = CreateWidget<UItemNotificationWidgetBase>(Player, WidgetClass);
+        if (!Presenter || !Presenter->AddToPlayerScreen(25))
         {
-            const TSubclassOf<UItemNotificationWidgetBase> WidgetClass = LoadClass<UItemNotificationWidgetBase>(
-                nullptr, TEXT("/Game/UI/WBP_ItemNotification.WBP_ItemNotification_C"));
-            if (!WidgetClass)
-            {
-                continue;
-            }
-
-            Presenter = CreateWidget<UItemNotificationWidgetBase>(Player, WidgetClass);
-            if (!Presenter || !Presenter->AddToPlayerScreen(25))
-            {
-                continue;
-            }
+            return;
         }
-        Presenter->EnqueueMessage(Message);
     }
+    Presenter->EnqueueMessage(Message);
 }
 
 void UItemNotificationWidgetBase::ShowItemNotification(FName ItemID)
@@ -84,8 +75,12 @@ void UItemNotificationWidgetBase::ShowItemNotification(FName ItemID)
         return;
     }
 
-    UItemNotificationWidgetBase* Presenter = FindPresenter(GetOwningPlayer());
-    (Presenter ? Presenter : this)->EnqueueMessage(*Message);
+    APlayerController* Player = GetOwningPlayer();
+    if (Player && Player->GetLocalPlayer())
+    {
+        UItemNotificationWidgetBase* Presenter = FindPresenter(Player);
+        (Presenter ? Presenter : this)->EnqueueMessage(*Message);
+    }
 }
 
 void UItemNotificationWidgetBase::EnqueueMessage(const FText& Message)

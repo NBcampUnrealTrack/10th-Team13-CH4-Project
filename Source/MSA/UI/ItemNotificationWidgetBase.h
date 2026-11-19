@@ -8,7 +8,7 @@
 class UImage;
 class UTextBlock;
 class UTexture2D;
-class UWorld;
+class APlayerController;
 
 UCLASS()
 class MSA_API UItemNotificationWidgetBase : public UUserWidget
@@ -20,7 +20,7 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Item Notification")
     void ShowItemNotification(FName ItemID);
 
-    static void NotifyLocalPlayers(UWorld* World, const FText& Message);
+    static void NotifyPlayer(APlayerController* Player, const FText& Message);
 
 protected:
     // WBP_ItemNotification의 이미지와 텍스트 연결
