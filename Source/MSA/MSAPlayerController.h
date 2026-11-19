@@ -21,6 +21,8 @@ public:
 	void RequestSwapRoles();
 	UFUNCTION(BlueprintCallable, Category = "Lobby")
 	void ConfirmWorldRole(EPlayerWorld DesiredWorld);
+	UFUNCTION(BlueprintCallable, Category = "Intro")
+	void RequestIntroSkip();
 
 	// 테스트용 아이템 지급
 	UFUNCTION(Exec)
@@ -45,6 +47,8 @@ private:
 	void ServerRequestSwapRoles();
 	UFUNCTION(Server, Reliable)
 	void ServerConfirmWorldRole(EPlayerWorld DesiredWorld);
+	UFUNCTION(Server, Reliable)
+	void ServerRequestIntroSkip();
 	void ConfirmRealityForTest();
 	void ConfirmMirrorForTest();
 };
