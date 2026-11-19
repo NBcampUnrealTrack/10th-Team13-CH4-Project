@@ -1,6 +1,10 @@
 #include "ArukielGraphicsSettings.h"
 
+#include "Components/DirectionalLightComponent.h"
+#include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -25,6 +29,9 @@ constexpr TCHAR SettingsSection[] = TEXT("Arukiel.Graphics");
 constexpr TCHAR AAModeKey[] = TEXT("AntiAliasingMode");
 constexpr TCHAR FogQualityKey[] = TEXT("FogQuality");
 constexpr TCHAR HardwareRTKey[] = TEXT("bHardwareRayTracing");
+constexpr TCHAR MainLevelPackage[] = TEXT("/Game/MainLevel/Maps/MainLevel");
+const FName RealityLightTag(TEXT("ArukielLamp.Reality"));
+const FName MirrorLightTag(TEXT("ArukielLamp.Mirror"));
 constexpr int32 MinHardwareRayTracingQuality = 2;
 constexpr int32 CinematicQuality = 4;
 
@@ -318,7 +325,63 @@ void UArukielGraphicsSettings::OnWorldBeginPlay(UWorld& InWorld)
         ApplyRenderSettings(Mode, bHardwareRT, Quality.ResolutionQuality);
     }
     ApplyFogQuality(ReadFogQuality());
+    if (UWorld::RemovePIEPrefix(InWorld.GetPackage()->GetName()) == MainLevelPackage)
+    {
+        for (TActorIterator<ADirectionalLight> It(&InWorld); It; ++It)
+        {
+            ADirectionalLight* Light = *It;
+            if (Light->GetLevel() == InWorld.PersistentLevel
+                && (Light->ActorHasTag(RealityLightTag) || Light->ActorHasTag(MirrorLightTag)))
+            {
+                if (UDirectionalLightComponent* Component = Light->FindComponentByClass<UDirectionalLightComponent>())
+                {
+                    DirectionalFogScattering.Add(Component, Component->VolumetricScatteringIntensity);
+                }
+            }
+        }
+        if (!DirectionalFogScattering.IsEmpty())
+        {
+            ShadowFogSink = IConsoleManager::Get().RegisterConsoleVariableSink_Handle(
+                FConsoleCommandDelegate::CreateUObject(this, &UArukielGraphicsSettings::UpdateDirectionalFogForShadows));
+            UpdateDirectionalFogForShadows();
+        }
+    }
     IConsoleManager::Get().CallAllConsoleVariableSinks();
+}
+
+void UArukielGraphicsSettings::UpdateDirectionalFogForShadows()
+{
+    const IConsoleVariable* ShadowQuality = FindCVar(TEXT("r.ShadowQuality"));
+    if (!ShadowQuality)
+    {
+        return;
+    }
+
+    // Without shadow maps the room's directional light scatters through walls and fills the room with haze.
+    const IConsoleVariable* DynamicShadows = FindCVar(TEXT("ShowFlag.DynamicShadows"));
+    const bool bShadowsEnabled = ShadowQuality->GetInt() > 0 && (!DynamicShadows || DynamicShadows->GetInt() != 0);
+    for (const auto& Entry : DirectionalFogScattering)
+    {
+        if (UDirectionalLightComponent* Light = Entry.Key.Get())
+        {
+            const float Scattering = bShadowsEnabled ? Entry.Value : 0.0f;
+            if (Light->VolumetricScatteringIntensity != Scattering)
+            {
+                Light->SetVolumetricScatteringIntensity(Scattering);
+            }
+        }
+    }
+}
+
+void UArukielGraphicsSettings::Deinitialize()
+{
+    if (ShadowFogSink.IsSet())
+    {
+        IConsoleManager::Get().UnregisterConsoleVariableSink_Handle(ShadowFogSink.GetValue());
+        ShadowFogSink.Reset();
+    }
+    DirectionalFogScattering.Reset();
+    Super::Deinitialize();
 }
 
 #undef LOCTEXT_NAMESPACE

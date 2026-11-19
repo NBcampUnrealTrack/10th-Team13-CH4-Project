@@ -1,9 +1,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "HAL/IConsoleManager.h"
 #include "Scalability.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "ArukielGraphicsSettings.generated.h"
+
+class UDirectionalLightComponent;
 
 enum class EArukielAntiAliasingMode : uint8
 {
@@ -48,7 +51,14 @@ public:
     static bool ApplySettings(const FArukielGraphicsSettings& Requested, FText& OutStatus);
 
     void OnWorldBeginPlay(UWorld& InWorld) override;
+    void Deinitialize() override;
 
 protected:
     bool DoesSupportWorldType(EWorldType::Type WorldType) const override;
+
+private:
+    void UpdateDirectionalFogForShadows();
+
+    TMap<TWeakObjectPtr<UDirectionalLightComponent>, float> DirectionalFogScattering;
+    TOptional<FConsoleVariableSinkHandle> ShadowFogSink;
 };
