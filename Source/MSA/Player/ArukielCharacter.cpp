@@ -116,6 +116,8 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		return;
 	}
 
+	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AArukielCharacter::ResetChessBoard).bConsumeInput = false;
+
 	EnhancedInput->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AArukielCharacter::Move);
 	EnhancedInput->BindAction(LookAction, ETriggerEvent::Triggered, this, &AArukielCharacter::Look);
 
@@ -395,6 +397,28 @@ void AArukielCharacter::ServerMoveChessPiece_Implementation(FIntPoint ViewDelta)
 	{
 		Board->TryMove(MSAState->GetPlayerWorld(), ViewDelta);
 	}
+}
+
+void AArukielCharacter::ResetChessBoard()
+{
+	if (IsLocallyControlled() && bIsControllingChessBoard && ControlledChessBoard.IsValid())
+	{
+		ServerResetChessBoard();
+	}
+}
+
+void AArukielCharacter::ServerResetChessBoard_Implementation()
+{
+	AConstellationChessBoard* Board = ServerControlledChessBoard.Get();
+	const AMSAPlayerState* State = GetPlayerState<AMSAPlayerState>();
+	if (!IsValid(Board) || !State || State->GetPlayerWorld() == EPlayerWorld::Unassigned ||
+		Board->GetBoardWorld() != State->GetPlayerWorld() || !FirstPersonCamera ||
+		FVector::DistSquared(FirstPersonCamera->GetComponentLocation(), Board->GetActorLocation()) > FMath::Square(450.f))
+	{
+		return;
+	}
+
+	Board->ResetProgress();
 }
 
 void AArukielCharacter::ServerEndChessBoardControl_Implementation()

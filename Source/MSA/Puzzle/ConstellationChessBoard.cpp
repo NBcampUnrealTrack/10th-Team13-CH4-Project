@@ -166,6 +166,33 @@ void AConstellationChessBoard::ActivatePattern(FName PatternId)
 	ForceNetUpdate();
 }
 
+bool AConstellationChessBoard::ResetProgress()
+{
+	if (!HasAuthority() || IsSolved())
+	{
+		return false;
+	}
+
+	//거울 보드의 요청도 실제 상태를 가진 현실 보드로 넘김
+	if (GetBoardWorld() == EPlayerWorld::Mirror)
+	{
+		AConstellationChessBoard* RealityBoard = OtherBoard.Get();
+		return RealityBoard && RealityBoard->ResetProgress();
+	}
+
+	const TArray<FIntPoint>* AnswerPath = FindAnswerPath(PuzzleState.PatternId);
+	if (!AnswerPath || AnswerPath->IsEmpty())
+	{
+		return false;
+	}
+
+	//이동 기록에 시작 칸만 남겨 고양이와 경로 표시를 초기화함
+	PuzzleState.WalkedCells = { (*AnswerPath)[0] };
+	OnRep_PuzzleState();
+	ForceNetUpdate();
+	return true;
+}
+
 FName AConstellationChessBoard::GetActivePatternId() const
 {
     const AConstellationChessBoard* Board = GetStateBoard();
