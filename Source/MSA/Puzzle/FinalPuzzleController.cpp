@@ -3,6 +3,8 @@
 #include "GameFramework/Pawn.h"
 #include "../MSAGameMode.h"
 #include "../MSAPlayerState.h"
+#include "../Cinematics/OutroSequenceDirector.h"
+#include "../Environment/FinalPortalView.h"
 #include "../Inventory/InventoryComponent.h"
 #include "../UI/MSAClearWidget.h"
 #include "Blueprint/UserWidget.h"
@@ -16,6 +18,58 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
+
+#if WITH_EDITOR
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/OutputDevice.h"
+
+FAutoConsoleCommandWithWorldArgsAndOutputDevice AFinalPuzzleController::ClearFinalPuzzleCommand(
+	TEXT("Arukiel.ClearFinalPuzzle"),
+	TEXT("Mark the final puzzle solved from the MainLevel PIE host and open the outro portal."),
+	FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&AFinalPuzzleController::ClearFinalPuzzleForPIE),
+	ECVF_Cheat);
+
+void AFinalPuzzleController::ClearFinalPuzzleForPIE(const TArray<FString>&, UWorld* World, FOutputDevice& Output)
+{
+	if (!World || World->WorldType != EWorldType::PIE || World->bIsTearingDown || !World->HasBegunPlay() ||
+		World->GetNetMode() == NM_Client ||
+		UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) != TEXT("/Game/MainLevel/Maps/MainLevel"))
+	{
+		Output.Log(TEXT("Arukiel.ClearFinalPuzzle: Run this command from the host window after entering MainLevel in PIE."));
+		return;
+	}
+
+	AFinalPuzzleController* Puzzle = nullptr;
+	for (TActorIterator<AFinalPuzzleController> It(World); It; ++It)
+	{
+		if (!It->HasAuthority() || !It->bUseLinkedLightInput || !It->HasValidConfiguration())
+		{
+			continue;
+		}
+		if (Puzzle)
+		{
+			Output.Log(TEXT("Arukiel.ClearFinalPuzzle: More than one final puzzle matches in this level."));
+			return;
+		}
+		Puzzle = *It;
+	}
+
+	if (!Puzzle)
+	{
+		Output.Log(TEXT("Arukiel.ClearFinalPuzzle: No configured final puzzle was found in MainLevel."));
+		return;
+	}
+	if (Puzzle->IsPuzzleSolved())
+	{
+		Output.Log(TEXT("Arukiel.ClearFinalPuzzle: The final puzzle is already solved."));
+		return;
+	}
+
+	Puzzle->SetPuzzlePhase(EFinalPuzzlePhase::Solved);
+	Output.Log(TEXT("Arukiel.ClearFinalPuzzle: The final puzzle is solved."));
+}
+#endif
 
 AFinalPuzzleController::AFinalPuzzleController()
 {
@@ -381,8 +435,54 @@ void AFinalPuzzleController::OnRep_Progress()
 			if (AMSAGameMode* Mode = GetWorld()->GetAuthGameMode<AMSAGameMode>()) Mode->CompleteFinalPuzzle(this);
 		}
 		OnPuzzleSolved.Broadcast();
-		ShowClearScreen();
+		UOutroSequenceDirector* Outro = GetWorld()->GetSubsystem<UOutroSequenceDirector>();
+		bFinalPortalOpened = Outro && bUseLinkedLightInput && Outro->OpenFinalPortal(*this);
+		if (!bFinalPortalOpened)
+		{
+			ShowClearScreen();
+			return;
+		}
+		if (IsValid(FinalPortalTraveler))
+		{
+			OnRep_FinalPortalTraveler();
+		}
+		else if (UFinalPortalView* View = GetWorld()->GetSubsystem<UFinalPortalView>())
+		{
+			View->OpenForPuzzle(*this);
+		}
 	}
+}
+
+void AFinalPuzzleController::RecordFinalPortalTraveler(APawn& Pawn)
+{
+	if (HasAuthority() && IsPuzzleSolved() && !FinalPortalTraveler && Pawn.GetWorld() == GetWorld())
+	{
+		FinalPortalTraveler = &Pawn;
+		OnRep_FinalPortalTraveler();
+		ForceNetUpdate();
+	}
+}
+
+void AFinalPuzzleController::OnRep_FinalPortalTraveler()
+{
+	if (!bFinalPortalOpened || bFinalPortalEndingStarted || !IsValid(FinalPortalTraveler))
+	{
+		return;
+	}
+	bFinalPortalEndingStarted = true;
+	if (UFinalPortalView* View = GetWorld()->GetSubsystem<UFinalPortalView>())
+	{
+		View->Close();
+	}
+	if (UOutroSequenceDirector* Outro = GetWorld()->GetSubsystem<UOutroSequenceDirector>())
+	{
+		Outro->OnPortalTravelerArrived(*FinalPortalTraveler);
+		if (Outro->TryPlay(FSimpleDelegate::CreateUObject(this, &AFinalPuzzleController::ShowClearScreen)))
+		{
+			return;
+		}
+	}
+	ShowClearScreen();
 }
 
 void AFinalPuzzleController::ShowClearScreen()
@@ -453,6 +553,7 @@ void AFinalPuzzleController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
 	DOREPLIFETIME(AFinalPuzzleController, LensSlots);
 	DOREPLIFETIME(AFinalPuzzleController, DiscoveredLensMask);
 	DOREPLIFETIME(AFinalPuzzleController, PuzzlePhase);
+	DOREPLIFETIME(AFinalPuzzleController, FinalPortalTraveler);
 }
 
 bool AFinalPuzzleController::ContainsInteractionTarget(const AActor* Target) const

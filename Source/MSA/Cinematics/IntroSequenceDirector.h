@@ -1,14 +1,35 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
 #include "LevelSequenceActor.h"
 #include "LevelSequencePlayer.h"
 #include "IntroSequenceDirector.generated.h"
 
 class APlayerController;
 class APlayerCameraManager;
+class UInputComponent;
 class ULevelStreaming;
 class ULightComponent;
+class UTextBlock;
+
+UCLASS()
+class UIntroSkipPrompt : public UUserWidget
+{
+	GENERATED_BODY()
+
+public:
+	void SetVoteCount(uint8 Count);
+
+protected:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
+
+private:
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Label;
+
+	uint8 VoteCount = 0;
+};
 
 /** The persistent director releases the completed sequence's strong asset reference. */
 UCLASS()
@@ -31,6 +52,8 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	/** MainLevel keeps real pawns out of the scene until the replicated intro completes. */
 	static bool IsMainIntroBlocking(const UWorld* World);
+	/** Register a vote from the server-owned controller that received a local player's request. */
+	static void RequestMainIntroSkip(APlayerController& Controller);
 	/** Resolve authored camera/actor bindings without playing the cinematic. */
 	UFUNCTION(BlueprintCallable, Category="Intro|Editor", meta=(DevelopmentOnly))
 	bool PrepareEditorBindingValidation();
@@ -74,6 +97,8 @@ private:
 	{
 		TWeakObjectPtr<APlayerController> Controller;
 		TWeakObjectPtr<APlayerCameraManager> Camera;
+		TWeakObjectPtr<UInputComponent> SkipInput;
+		TWeakObjectPtr<UIntroSkipPrompt> SkipPrompt;
 		bool bAutoManageCamera = true;
 		bool bClientSimulatingCamera = false;
 		bool bWasCinematic = false;
@@ -101,6 +126,7 @@ private:
 	UFUNCTION() void OnSequenceFinished();
 	UFUNCTION() void OnRep_Failed();
 	UFUNCTION() void OnRep_MainIntroCompleted();
+	UFUNCTION() void OnRep_IntroSkipVoteCount();
 	bool BeginMainIntro();
 	bool CaptureRequiredStreamingState();
 	void NotifyReadyClientsOfRequiredStreaming();
@@ -111,6 +137,8 @@ private:
 	bool ArePlayersAndLevelsReady() const;
 	void PrepareLocalViews();
 	void StartLocalPresentation();
+	void AddLocalSkipControls(APlayerController& Controller, FLocalViewState& View);
+	bool UpdateIntroSkipVotes();
 	void HoldLocalViewsBlack();
 	void ReleaseLocalViewTargets();
 	void RestoreLocalViews(bool bKeepBlack = false);
@@ -119,6 +147,7 @@ private:
 	TArray<FLocalViewState> LocalViews;
 	TArray<FStreamState> RequiredStreams;
 	TSet<TWeakObjectPtr<APlayerController>> StreamingNotifiedControllers;
+	TSet<TWeakObjectPtr<APlayerController>> IntroSkipVoters;
 	TArray<FHiddenActorState> HiddenActors;
 	TArray<FLightState> HiddenLights;
 	float WaitingSeconds = 0.f;
@@ -136,6 +165,8 @@ private:
 	TArray<uint8> RequiredStreamingRestoreFlags;
 	UPROPERTY(ReplicatedUsing=OnRep_MainIntroCompleted)
 	bool bMainIntroCompleted = false;
+	UPROPERTY(ReplicatedUsing=OnRep_IntroSkipVoteCount)
+	uint8 IntroSkipVoteCount = 0;
 	UPROPERTY(ReplicatedUsing=OnRep_Failed)
 	bool bFailed = false;
 };
