@@ -185,7 +185,7 @@ namespace
 	}
 }
 
-bool UFinalPuzzleInteractionComponent::TryInteract(const FHitResult& Hit)
+ALightEmitter* UFinalPuzzleInteractionComponent::FindLensEmitterForHit(const FHitResult& Hit) const
 {
 	if (IsPlayerWorld(true))
 	{
@@ -194,10 +194,37 @@ bool UFinalPuzzleInteractionComponent::TryInteract(const FHitResult& Hit)
 			ALightEmitter* Emitter = It->GetLensEmitter();
 			if (It->CanInteractWithLensEmitter(Emitter) && GetLensSlotForHit(Emitter, Hit) != INDEX_NONE)
 			{
-				ServerBeginLensView(Emitter);
-				return true;
+				return Emitter;
 			}
 		}
+	}
+	return nullptr;
+}
+
+FText UFinalPuzzleInteractionComponent::GetInteractionPrompt(const FHitResult& Hit) const
+{
+	if (FindLensEmitterForHit(Hit))
+	{
+		return NSLOCTEXT("Interaction", "FinalLensSlot", "렌즈 슬롯 열기");
+	}
+	const AFinalCrystalBoard* Board = Cast<AFinalCrystalBoard>(GetRootActor(Hit.GetActor()));
+	if (Board && IsPlayerWorld(false))
+	{
+		const AFinalPuzzleController* Puzzle = FindPuzzle(GetWorld(), Board);
+		if (Puzzle && Board == Puzzle->GetMirrorBoard())
+		{
+			return NSLOCTEXT("Interaction", "FinalCrystalBoard", "수정구슬 판 조작하기");
+		}
+	}
+	return FText::GetEmpty();
+}
+
+bool UFinalPuzzleInteractionComponent::TryInteract(const FHitResult& Hit)
+{
+	if (ALightEmitter* Emitter = FindLensEmitterForHit(Hit))
+	{
+		ServerBeginLensView(Emitter);
+		return true;
 	}
 
 	AActor* Target = GetRootActor(Hit.GetActor());

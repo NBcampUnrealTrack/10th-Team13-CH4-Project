@@ -26,13 +26,6 @@ void AMagicPatternBoard::Unlock()
     }
 
     bIsUnlocked = true;
-
-    UE_LOG(
-        LogTemp,
-        Log,
-        TEXT("%s: pattern board unlocked on server."),
-        *GetName()
-    );
 }
 
 bool AMagicPatternBoard::CanInteract() const

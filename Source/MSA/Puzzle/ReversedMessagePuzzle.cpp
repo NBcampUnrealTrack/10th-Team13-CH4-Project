@@ -78,7 +78,6 @@ bool AReversedMessagePuzzle::SubmitAnswer(const FString& Input)
         ESearchCase::IgnoreCase
     ))
     {
-        UE_LOG(LogTemp, Log, TEXT("Reversed puzzle: wrong answer."));
         return false;
     }
 
@@ -91,7 +90,6 @@ bool AReversedMessagePuzzle::SubmitAnswer(const FString& Input)
     // 퍼즐 완료 시 서버에서 실행할 이벤트
     OnPuzzleSolved();
 
-    UE_LOG(LogTemp, Log, TEXT("Reversed puzzle: solved."));
     return true;
 }
 

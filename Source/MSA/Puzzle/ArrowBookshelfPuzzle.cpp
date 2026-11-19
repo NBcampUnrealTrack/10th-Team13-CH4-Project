@@ -179,11 +179,6 @@ bool AArrowBookshelfPuzzle::SubmitSequence(
         BookOrder.Num() != 4 ||
         Input.Num() != 4)
     {
-        UE_LOG(
-            LogTemp,
-            Warning,
-            TEXT("Bookshelf puzzle requires four books and four inputs.")
-        );
         return false;
     }
 
@@ -197,11 +192,6 @@ bool AArrowBookshelfPuzzle::SubmitSequence(
         if (!BookArrows.IsValidIndex(BookIndex) ||
             UsedBooks.Contains(BookNumber))
         {
-            UE_LOG(
-                LogTemp,
-                Warning,
-                TEXT("Bookshelf book order must contain 1 to 4 once each.")
-            );
             return false;
         }
 
@@ -215,11 +205,6 @@ bool AArrowBookshelfPuzzle::SubmitSequence(
 
         if (Input[InputIndex] != BookArrows[Position])
         {
-            UE_LOG(
-                LogTemp,
-                Log,
-                TEXT("Bookshelf puzzle: incorrect sequence.")
-            );
             return false;
         }
     }
@@ -232,12 +217,6 @@ bool AArrowBookshelfPuzzle::SubmitSequence(
 
     // 보상 같은 게임 진행 처리는 서버에서 실행
     OnPuzzleSolved();
-
-    UE_LOG(
-        LogTemp,
-        Log,
-        TEXT("Bookshelf puzzle: solved on server.")
-    );
 
     return true;
 }
@@ -299,11 +278,6 @@ bool AArrowBookshelfPuzzle::ProcessInteraction(
 
     if (BookArrows.Num() != 4 || BookOrder.Num() != 4)
     {
-        UE_LOG(
-            LogTemp,
-            Warning,
-            TEXT("Bookshelf clue data must contain four entries.")
-        );
         return false;
     }
 

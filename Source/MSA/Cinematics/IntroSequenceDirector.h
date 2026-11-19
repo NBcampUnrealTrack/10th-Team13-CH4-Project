@@ -114,7 +114,7 @@ private:
 	void HoldLocalViewsBlack();
 	void ReleaseLocalViewTargets();
 	void RestoreLocalViews(bool bKeepBlack = false);
-	void FailIntro(const TCHAR* Reason);
+	void FailIntro();
 
 	TArray<FLocalViewState> LocalViews;
 	TArray<FStreamState> RequiredStreams;

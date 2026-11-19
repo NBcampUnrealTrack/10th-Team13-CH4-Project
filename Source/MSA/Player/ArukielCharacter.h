@@ -30,7 +30,9 @@ class AConstellationChessBoard;
 
 
 class AArrowBookshelfPuzzle;
+class UBookshelfInputWidget;
 class AReversedMessagePuzzle;
+class UReversedMirrorClueView;
 
 UCLASS()
 class MSA_API AArukielCharacter : public ACharacter
@@ -96,6 +98,14 @@ public:
 
 	// 서버에서 확인된 퍼즐 완료 보상을 인벤토리에 지급
 	bool GrantPuzzleReward(FName ItemID);
+
+	// 퍼즐 보상으로 거울을 획득했을 때 UI 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Inventory")
+	void OnMirrorRewardAcquired();
+
+	// 서버에서 거울 보상 획득 알림을 클라이언트로 전달
+	UFUNCTION(Client, Reliable)
+	void ClientNotifyMirrorRewardAcquired();
 
 	UFUNCTION(BlueprintCallable, Category = "Bookshelf Puzzle")
 	void SubmitBookshelfInput(
@@ -429,6 +439,12 @@ private:
 	TSubclassOf<UMagicPatternWidget> MagicPatternWidgetClass;
 	UFUNCTION(Client, Reliable)
 	void ClientOpenBookshelfInput(AArrowBookshelfPuzzle* Puzzle);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBookshelfInputWidget> NativeBookshelfView;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UReversedMirrorClueView> CapturedBookClue;
 
 protected:
 	//해금된 마법진 판과 상호작용했을 때 화면열기

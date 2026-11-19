@@ -14,7 +14,10 @@ class UReversedMirrorClueView : public UUserWidget
 	GENERATED_BODY()
 
 public:
+	explicit UReversedMirrorClueView(const FObjectInitializer& ObjectInitializer);
 	void SetContent(UUserWidget* Widget) { Content = Widget; }
+	bool OpenCapturedBook(bool bReversal);
+	void Close();
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -23,6 +26,10 @@ protected:
 private:
 	UPROPERTY()
 	TObjectPtr<UUserWidget> Content;
+
+	UPROPERTY() TObjectPtr<UTexture2D> DocumentClue;
+	UPROPERTY() TObjectPtr<UTexture2D> SymbolClue;
+	bool bShowReversal = false;
 };
 
 UCLASS()

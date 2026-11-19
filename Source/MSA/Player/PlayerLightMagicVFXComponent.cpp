@@ -94,7 +94,6 @@ void UPlayerLightMagicVFXComponent::BeginPlay()
 	}
 	if (!ParticleMaterial)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("PlayerLightMagicVFX: set ParticleMaterial on the component BP."));
 		return;
 	}
 	ParticleInstance = UMaterialInstanceDynamic::Create(ParticleMaterial, this);

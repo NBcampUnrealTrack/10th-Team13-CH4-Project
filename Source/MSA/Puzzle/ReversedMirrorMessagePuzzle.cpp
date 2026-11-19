@@ -1,5 +1,6 @@
 #include "ReversedMirrorMessagePuzzle.h"
 
+#include "Blueprint/WidgetTree.h"
 #include "Components/BoxComponent.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -40,9 +41,58 @@ namespace
 	}
 }
 
+UReversedMirrorClueView::UReversedMirrorClueView(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Document(
+		TEXT("/Game/UI/UITexture/Remake/rhint1.rhint1"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Symbol(
+		TEXT("/Game/UI/UITexture/Remake/rhint2.rhint2"));
+	DocumentClue = Document.Object;
+	SymbolClue = Symbol.Object;
+}
+
 TSharedRef<SWidget> UReversedMirrorClueView::RebuildWidget()
 {
-	return Content ? Content->TakeWidget() : Super::RebuildWidget();
+	if (Content)
+	{
+		return Content->TakeWidget();
+	}
+	if (WidgetTree && !WidgetTree->RootWidget)
+	{
+		UScaleBox* Scale = WidgetTree->ConstructWidget<UScaleBox>();
+		Scale->SetStretch(EStretch::ScaleToFill);
+		Scale->SetClipping(EWidgetClipping::ClipToBoundsAlways);
+		WidgetTree->RootWidget = Scale;
+
+		UImage* Book = WidgetTree->ConstructWidget<UImage>();
+		Book->SetBrushFromTexture(bShowReversal ? DocumentClue.Get() : SymbolClue.Get(), true);
+		Scale->AddChild(Book);
+	}
+	return Super::RebuildWidget();
+}
+
+bool UReversedMirrorClueView::OpenCapturedBook(bool bReversal)
+{
+	if (!GetOwningPlayer() || !(bReversal ? DocumentClue : SymbolClue))
+	{
+		return false;
+	}
+
+	bShowReversal = bReversal;
+	// The passive book view leaves E and Escape with the character's input bindings.
+	SetVisibility(ESlateVisibility::HitTestInvisible);
+	return AddToPlayerScreen(50);
+}
+
+void UReversedMirrorClueView::Close()
+{
+	RemoveFromParent();
+	if (APlayerController* PC = Content ? GetOwningPlayer() : nullptr)
+	{
+		PC->SetInputMode(FInputModeGameOnly());
+		PC->SetShowMouseCursor(false);
+	}
 }
 
 FReply UReversedMirrorClueView::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
@@ -54,12 +104,7 @@ FReply UReversedMirrorClueView::NativeOnPreviewKeyDown(const FGeometry& Geometry
 
 	if (!Event.IsRepeat())
 	{
-		RemoveFromParent();
-		if (APlayerController* PlayerController = GetOwningPlayer())
-		{
-			PlayerController->SetInputMode(FInputModeGameOnly());
-			PlayerController->SetShowMouseCursor(false);
-		}
+		Close();
 	}
 	return FReply::Handled();
 }
@@ -100,10 +145,6 @@ void AReversedMirrorMessagePuzzle::BeginPlay()
 		{
 			Book = FindNearestProp(GetWorld(), TEXT("SM_MP03_OpenBook_Blank"), Lectern->GetActorLocation(), 150.0);
 		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("%s: BOOK puzzle lectern is missing."), *GetName());
-		}
 		AlignBox(RealityInteractionBox, Lectern.Get(), 12.0);
 	}
 	AlignBox(MirrorInteractionBox, Cabinet.Get(), 8.0);
@@ -132,7 +173,6 @@ void AReversedMirrorMessagePuzzle::BeginPlay()
 	else
 	{
 		MirrorInteractionBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		UE_LOG(LogTemp, Warning, TEXT("%s: place the BOOK puzzle near its cabinet and drawer."), *GetName());
 	}
 
 	if (IsSolved())

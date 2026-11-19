@@ -25,6 +25,7 @@ public:
 
 	// E 입력 처리. 영사기 본체는 기존 영사기 조작으로 넘김
 	bool TryInteract(const FHitResult& Hit);
+	FText GetInteractionPrompt(const FHitResult& Hit) const;
 
 	UFUNCTION(BlueprintPure, Category="Final Puzzle")
 	bool IsViewingBoard() const { return ViewedBoard.IsValid(); }
@@ -90,6 +91,7 @@ private:
 	bool GetAim(FVector& OutStart, FVector& OutEnd, float Range) const;
 	AActor* TraceTarget(float Range) const;
 	bool IsPlayerWorld(bool bReality) const;
+	ALightEmitter* FindLensEmitterForHit(const FHitResult& Hit) const;
 	void StopPower();
 	void CloseBoardViewLocal();
 

@@ -295,6 +295,10 @@ public:
 private:
     void Log(const TCHAR* Event, const FString& Values = FString(), const TCHAR* LocalRole = nullptr) const
     {
+        if (bPresentation)
+        {
+            return;
+        }
         UE_LOG(LogRoomBench, Display, TEXT("ROOM_BENCH %s utc=%s id=%s role=%s variant=%s measure=%d %s"), Event,
             *FDateTime::UtcNow().ToIso8601(), *RunId, LocalRole ? LocalRole : *RoleName, *Variant, int32(bMeasure), *Values);
     }

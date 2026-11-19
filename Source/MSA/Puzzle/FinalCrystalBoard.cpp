@@ -157,7 +157,7 @@ void AFinalCrystalBoard::UpdateTopViewCamera()
 	const float Half = (GridSide - 1) * 0.5f;
 	TopViewCamera->SetRelativeLocation(GridOrigin +
 		FVector(Half * CellSpacing.X, Half * CellSpacing.Y, TopViewHeight));
-	TopViewCamera->SetRelativeRotation(FRotator(-90.0f, 0.0f, 0.0f));
+	TopViewCamera->SetRelativeRotation(FRotator(-90.0f, TopViewYaw, 0.0f));
 }
 
 bool AFinalCrystalBoard::IsReceivingFrom(const AActor* Source) const

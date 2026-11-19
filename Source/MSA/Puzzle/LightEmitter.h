@@ -135,6 +135,9 @@ private:
 	FName TutorialAnswer = TEXT("Fox");
 
 	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
+	TObjectPtr<AActor> TutorialProjectionVisual;
+
+	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
 	TObjectPtr<AActor> TutorialDrawer;
 
 	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
