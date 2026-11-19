@@ -44,6 +44,8 @@ public:
 
 	bool CanControlAim() const { return !bUseTutorialCharge || bTutorialAimUnlocked || bFinalPuzzleManaged; } // final mode ignores M1 aim lock
 	void ChargeFromLightMagic();
+	void SetTutorialPattern(FName Pattern);
+	FName GetTutorialPattern() const { return TutorialAnswer; }
 
 	//플레이어가 상호작용을 끝낼 때
 	void EndControl();
@@ -131,8 +133,10 @@ private:
 	bool bTutorialBeamActive = false;
 
 	//문양과 실제 서랍을 레벨의 현실 영사기에 지정
-	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
+	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial", ReplicatedUsing = OnRep_TutorialPattern)
 	FName TutorialAnswer = TEXT("Fox");
+	UFUNCTION()
+	void OnRep_TutorialPattern();
 
 	UPROPERTY(EditInstanceOnly, Category = "Light|Tutorial")
 	TObjectPtr<AActor> TutorialProjectionVisual;

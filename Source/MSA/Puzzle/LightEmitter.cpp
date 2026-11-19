@@ -668,6 +668,7 @@ void ALightEmitter::GetLifetimeReplicatedProps(
 	DOREPLIFETIME(ALightEmitter, bFinalBeamEnabled);
 	DOREPLIFETIME(ALightEmitter, bTutorialBeamActive);
 	DOREPLIFETIME(ALightEmitter, bTutorialAimUnlocked);
+	DOREPLIFETIME(ALightEmitter, TutorialAnswer);
 	DOREPLIFETIME(ALightEmitter, CurrentYaw);
 	DOREPLIFETIME(ALightEmitter, AttachedLensMask);
 }
@@ -727,4 +728,23 @@ void ALightEmitter::LinkFinalAim(ALightEmitter* OtherEmitter, bool bReverseYaw)
 	OtherEmitter->CurrentYaw = bReverseYaw ? -CurrentYaw : CurrentYaw;
 	OtherEmitter->OnRep_CurrentYaw();
 	OtherEmitter->ForceNetUpdate();
+}
+
+void ALightEmitter::SetTutorialPattern(FName Pattern)
+{
+	if (!HasAuthority() || !bUseTutorialCharge)
+	{
+		return;
+	}
+	TutorialAnswer = Pattern;
+	OnRep_TutorialPattern();
+	ForceNetUpdate();
+}
+
+void ALightEmitter::OnRep_TutorialPattern()
+{
+	for (TActorIterator<ALightReceiver> It(GetWorld()); It; ++It)
+	{
+		It->RefreshTutorialPattern();
+	}
 }
