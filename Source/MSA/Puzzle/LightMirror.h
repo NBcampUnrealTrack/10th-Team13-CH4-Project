@@ -90,6 +90,9 @@ protected:
 	//아래쪽 회전축, (거치대와 거울판)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mirror")
 	TObjectPtr<USceneComponent> YawPivot;
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Light|Audio")
+	void OnMirrorAttachedSound();
 private:
 	FVector ReflectedRayOrigin = FVector::ZeroVector;
 	FVector ReflectedRayDirection = FVector::ZeroVector;
@@ -124,5 +127,7 @@ private:
 	UFUNCTION()
 	void OnRep_MirrorAttached();
 
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastMirrorAttachedSound();
 
 };
