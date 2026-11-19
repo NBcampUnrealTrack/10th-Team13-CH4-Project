@@ -60,6 +60,12 @@ bool APickupItem::TryPickup(AArukielCharacter* Character)
         return false;
     }
 
+    // 바닥에서 Mirror 아이템을 최초 획득했을 때 알림
+    if (ItemID == FName(TEXT("Mirror")))
+    {
+        Character->ClientNotifyMirrorRewardAcquired();
+    }
+
     OnPickedUp.Broadcast();
     Destroy();
 

@@ -1868,12 +1868,25 @@ bool AArukielCharacter::GrantPuzzleReward(FName ItemID){
 	}
 
 	// 인벤토리에 보상 추가
-	if (!Inventory->AddItem(ItemID)){
+	if (!Inventory->AddItem(ItemID))
+	{
 		return false;
+	}
+
+	// 퍼즐 보상으로 거울을 지급한 경우에만 알림
+	if (ItemID == FName(TEXT("Mirror")))
+	{
+		ClientNotifyMirrorRewardAcquired();
 	}
 
 	return true;
 }
+
+void AArukielCharacter::ClientNotifyMirrorRewardAcquired_Implementation()
+{
+	OnMirrorRewardAcquired();
+}
+
 void AArukielCharacter::SubmitBookshelfInput(
 	AArrowBookshelfPuzzle* Puzzle,
 	const TArray<EBookshelfArrow>& Input
