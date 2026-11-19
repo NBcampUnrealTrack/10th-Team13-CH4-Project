@@ -39,11 +39,11 @@ void UArukielMainMenuWidget::AddGraphicsOptionsButton()
 	GraphicsOptionsButton->SetToolTipText(LOCTEXT("GraphicsOptions", "그래픽 설정"));
 	GraphicsOptionsButton->OnClicked.AddDynamic(this, &UArukielMainMenuWidget::OpenGraphicsOptions);
 
-	const FLinearColor Gold = FLinearColor::FromSRGBColor(FColor(208, 166, 99));
+	const FLinearColor GraphicsButtonGold = FLinearColor::FromSRGBColor(FColor(208, 166, 99));
 	FButtonStyle Style = GraphicsOptionsButton->GetStyle();
-	Style.SetNormal(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(30, 24, 51, 239)), 14.0f, Gold * 0.65f, 1.0f));
-	Style.SetHovered(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(57, 39, 78)), 14.0f, Gold, 1.0f));
-	Style.SetPressed(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(36, 26, 54)), 14.0f, Gold, 1.0f));
+	Style.SetNormal(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(30, 24, 51, 239)), 14.0f, GraphicsButtonGold * 0.65f, 1.0f));
+	Style.SetHovered(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(57, 39, 78)), 14.0f, GraphicsButtonGold, 1.0f));
+	Style.SetPressed(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(36, 26, 54)), 14.0f, GraphicsButtonGold, 1.0f));
 	Style.SetNormalPadding(FMargin(0.0f));
 	Style.SetPressedPadding(FMargin(0.0f));
 	GraphicsOptionsButton->SetStyle(Style);
