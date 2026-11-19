@@ -44,7 +44,7 @@ TSharedRef<SWidget> UBookshelfInputWidget::RebuildWidget()
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
 		UScaleBox* Scale = WidgetTree->ConstructWidget<UScaleBox>();
-		Scale->SetStretch(EStretch::ScaleToFit);
+		Scale->SetStretch(EStretch::ScaleToFill);
 		WidgetTree->RootWidget = Scale;
 		USizeBox* Size = WidgetTree->ConstructWidget<USizeBox>();
 		Size->SetWidthOverride(Width);

@@ -38,6 +38,8 @@
 #include "MSA/Puzzle/LightMirror.h"
 #include "MSA/Inventory/InventoryComponent.h"
 #include "PickupItem.h"
+#include "Blueprint/UserWidget.h"
+#include "UObject/SoftObjectPath.h"
 
 AArukielCharacter::AArukielCharacter()
 {
@@ -219,6 +221,10 @@ void AArukielCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		CapturedBookClue->Close();
 		CapturedBookClue = nullptr;
 	}
+
+	HideMirrorControlGuide();
+
+	HideProjectorControlGuide();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -832,6 +838,8 @@ void AArukielCharacter::StopEmitterControl()
 	ControlledEmitter.Reset();
 	EmitterTurnInput = 0.f;
 	LastSentEmitterTurnInput = 0.f;
+
+	HideProjectorControlGuide();
 }
 
 void AArukielCharacter::StartInspect(){
@@ -905,6 +913,8 @@ void AArukielCharacter::StopMirrorControl()
 	ControlledMirror.Reset();
 	MirrorTurnInput = FVector2D::ZeroVector;
 	LastSentMirrorInput = FVector2D::ZeroVector;
+
+	HideMirrorControlGuide();
 }
 
 void AArukielCharacter::ClientBeginMirrorControl_Implementation(ALightMirror* Mirror)
@@ -921,6 +931,8 @@ void AArukielCharacter::ClientBeginMirrorControl_Implementation(ALightMirror* Mi
 	LastSentMirrorInput = FVector2D::ZeroVector;
 	GetCharacterMovement()->StopMovementImmediately();
 	ConsumeMovementInputVector();
+
+	ShowMirrorControlGuide();
 }
 
 void AArukielCharacter::SendMirrorInput(const FVector2D& Input)
@@ -1283,6 +1295,9 @@ void AArukielCharacter::ServerBeginEmitterControl_Implementation(
 
 	ServerControlledEmitter = Emitter;
 	Emitter->BeginControl();
+
+	// 실제 영사기 회전 조작이 시작된 경우에만 UI 표시
+	ClientShowProjectorControlGuide();
 }
 
 void AArukielCharacter::ClientOpenTutorialPuzzle_Implementation(ALightEmitter* Emitter)
@@ -1475,6 +1490,8 @@ void AArukielCharacter::ClientRejectEmitterControl_Implementation(
 		ControlledEmitter.Reset();
 		EmitterTurnInput = 0.f;
 		LastSentEmitterTurnInput = 0.f;
+
+		HideProjectorControlGuide();
 	}
 }
 
@@ -2195,4 +2212,108 @@ void AArukielCharacter::CloseBookClue()
 	bIsBookClueOpen = false;
 
 	OnBookClueClosed();
+}
+
+void AArukielCharacter::ShowMirrorControlGuide()
+{
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
+
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController())
+	{
+		return;
+	}
+
+	if (IsValid(MirrorControlGuideWidget))
+	{
+		if (!MirrorControlGuideWidget->IsInViewport())
+		{
+			MirrorControlGuideWidget->AddToViewport(20);
+		}
+		return;
+	}
+
+	const FSoftClassPath WidgetPath(
+		TEXT("/Game/UI/WBP_MirrorControlGuide.WBP_MirrorControlGuide_C")
+	);
+
+	UClass* WidgetClass = WidgetPath.TryLoadClass<UUserWidget>();
+	if (!WidgetClass)
+	{
+		return;
+	}
+
+	MirrorControlGuideWidget = CreateWidget<UUserWidget>(PC, WidgetClass);
+
+	if (MirrorControlGuideWidget)
+	{
+		MirrorControlGuideWidget->AddToViewport(20);
+	}
+}
+
+void AArukielCharacter::HideMirrorControlGuide()
+{
+	if (IsValid(MirrorControlGuideWidget))
+	{
+		MirrorControlGuideWidget->RemoveFromParent();
+	}
+}
+
+void AArukielCharacter::ShowProjectorControlGuide()
+{
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
+
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController())
+	{
+		return;
+	}
+
+	if (IsValid(ProjectorControlGuideWidget))
+	{
+		if (!ProjectorControlGuideWidget->IsInViewport())
+		{
+			ProjectorControlGuideWidget->AddToViewport(20);
+		}
+		return;
+	}
+
+	const FSoftClassPath WidgetPath(
+		TEXT("/Game/UI/WBP_ProjectorControlGuide.WBP_ProjectorControlGuide_C")
+	);
+
+	UClass* WidgetClass = WidgetPath.TryLoadClass<UUserWidget>();
+	if (!WidgetClass)
+	{
+		return;
+	}
+
+	ProjectorControlGuideWidget = CreateWidget<UUserWidget>(PC, WidgetClass);
+
+	if (ProjectorControlGuideWidget)
+	{
+		ProjectorControlGuideWidget->AddToViewport(20);
+	}
+}
+
+void AArukielCharacter::HideProjectorControlGuide()
+{
+	if (IsValid(ProjectorControlGuideWidget))
+	{
+		ProjectorControlGuideWidget->RemoveFromParent();
+	}
+}
+
+void AArukielCharacter::ClientShowProjectorControlGuide_Implementation()
+{
+	if (ControlledEmitter.IsValid())
+	{
+		ShowProjectorControlGuide();
+	}
 }
