@@ -28,7 +28,7 @@ class UMagicPatternWidget;
 //체스판
 class AConstellationChessBoard;
 
-
+class UUserWidget;
 class AArrowBookshelfPuzzle;
 class UBookshelfInputWidget;
 class AReversedMessagePuzzle;
@@ -352,6 +352,24 @@ private:
 
 	// 책 단서 UI가 열려 있는지 확인
 	bool bIsBookClueOpen = false;
+
+	// 거울 조작 안내 UI
+	UPROPERTY()
+	TObjectPtr<UUserWidget> MirrorControlGuideWidget;
+
+	// 안내 UI 표시 및 제거
+	void ShowMirrorControlGuide();
+	void HideMirrorControlGuide();
+
+	// 영사기 조작 안내 UI
+	UPROPERTY()
+	TObjectPtr<UUserWidget> ProjectorControlGuideWidget;
+
+	void ShowProjectorControlGuide();
+	void HideProjectorControlGuide();
+
+	UFUNCTION(Client, Reliable)
+	void ClientShowProjectorControlGuide();
 
 private:
 	TWeakObjectPtr<ALightMirror> ControlledMirror;
