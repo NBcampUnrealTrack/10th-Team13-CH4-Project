@@ -8,6 +8,9 @@ class ALightEmitter;
 class AFinalCrystalBoard;
 class ALightReceiver;
 class APawn;
+#if WITH_EDITOR
+class FAutoConsoleCommandWithWorldArgsAndOutputDevice;
+#endif
 
 UENUM(BlueprintType)
 enum class EFinalLensType : uint8
@@ -63,6 +66,12 @@ public:
 	AFinalCrystalBoard* GetRealityBoard() const { return RealityBoard; }
 	UFUNCTION(BlueprintPure, Category="Final Puzzle|Play")
 	AFinalCrystalBoard* GetMirrorBoard() const { return MirrorBoard; }
+	ALightReceiver* GetFinalMirror() const { return FinalMirror; }
+	void RecordFinalPortalTraveler(APawn& Pawn);
+	UFUNCTION(BlueprintPure, Category="Final Puzzle|Ending")
+	bool IsFinalPortalOpen() const { return bFinalPortalOpened && IsPuzzleSolved() && !FinalPortalTraveler; }
+	UFUNCTION(BlueprintPure, Category="Final Puzzle|Ending")
+	bool HasPawnTraversedFinalPortal(const APawn* Pawn) const { return Pawn && FinalPortalTraveler.Get() == Pawn; }
 	bool ContainsInteractionTarget(const AActor* Target) const;
 	bool CanInteractWithLensEmitter(const ALightEmitter* Emitter) const;
 	bool HasAllLensesInstalled() const;
@@ -182,6 +191,15 @@ protected:
 	bool bColorRevealed = false;
 
 private:
+#if WITH_EDITOR
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ClearFinalPuzzleCommand;
+	static void ClearFinalPuzzleForPIE(const TArray<FString>& Args, UWorld* World, FOutputDevice& Output);
+#endif
+
+	UPROPERTY(ReplicatedUsing = OnRep_FinalPortalTraveler)
+	TObjectPtr<APawn> FinalPortalTraveler;
+	UFUNCTION()
+	void OnRep_FinalPortalTraveler();
 	UPROPERTY(Replicated)
 	bool bLinkedLightPowered = false;
 	UPROPERTY(ReplicatedUsing = OnRep_FinalModeActive)
@@ -201,6 +219,8 @@ private:
 	static bool ReceivesFrom(const ALightReceiver* Receiver, const ALightEmitter* Emitter);
 	uint64 LastLensChangeFrame = 0;
 	bool bSolvedEventSent = false;
+	bool bFinalPortalOpened = false;
+	bool bFinalPortalEndingStarted = false;
 	void ShowClearScreen();
 	UFUNCTION()
 	void OnRep_LensSlots();
