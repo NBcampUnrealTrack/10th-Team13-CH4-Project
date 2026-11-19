@@ -1,6 +1,7 @@
 #include "MSAPlayerController.h"
 
 #include "MSAGameMode.h"
+#include "Cinematics/IntroSequenceDirector.h"
 #include "Engine/World.h"
 #include "Puzzle/FinalPuzzleInteractionComponent.h"
 
@@ -62,6 +63,19 @@ void AMSAPlayerController::ConfirmWorldRole(EPlayerWorld DesiredWorld)
     {
         ServerConfirmWorldRole(DesiredWorld);
     }
+}
+
+void AMSAPlayerController::RequestIntroSkip()
+{
+    if (IsLocalController())
+    {
+        ServerRequestIntroSkip();
+    }
+}
+
+void AMSAPlayerController::ServerRequestIntroSkip_Implementation()
+{
+    AIntroSequenceDirector::RequestMainIntroSkip(*this);
 }
 
 void AMSAPlayerController::ServerConfirmWorldRole_Implementation(

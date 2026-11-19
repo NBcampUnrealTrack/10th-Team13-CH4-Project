@@ -2,12 +2,18 @@
 #include "IntroConsoleVariableScope.h"
 
 #include "MSA/MSAGameMode.h"
+#include "MSA/MSAPlayerController.h"
 #include "MSA/MSAPlayerState.h"
 #include "MSA/MSATypes.h"
-#include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Blueprint/WidgetTree.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/Border.h"
+#include "Components/InputComponent.h"
 #include "Components/LightComponent.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/TextBlock.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/NetConnection.h"
@@ -17,11 +23,14 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 #include "EngineUtils.h"
+#include "InputCoreTypes.h"
 #include "LevelSequence.h"
 #include "LevelSequencePlayer.h"
 #include "MovieScene.h"
 #include "MovieScenePossessable.h"
 #include "Net/UnrealNetwork.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogIntroSequence, Log, All);
 
 namespace
 {
@@ -30,6 +39,40 @@ namespace
 	bool IsMainWorld(const UWorld* World)
 	{
 		return World && UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) == TEXT("/Game/MainLevel/Maps/MainLevel");
+	}
+}
+
+TSharedRef<SWidget> UIntroSkipPrompt::RebuildWidget()
+{
+	if (WidgetTree && !WidgetTree->RootWidget)
+	{
+		UOverlay* Root = WidgetTree->ConstructWidget<UOverlay>();
+		WidgetTree->RootWidget = Root;
+		UBorder* Background = WidgetTree->ConstructWidget<UBorder>();
+		Background->SetBrushColor(FLinearColor(0.035f, 0.027f, 0.061f, .85f));
+		Background->SetPadding(FMargin(14.f, 8.f));
+		UOverlaySlot* PromptSlot = Root->AddChildToOverlay(Background);
+		PromptSlot->SetHorizontalAlignment(HAlign_Right);
+		PromptSlot->SetVerticalAlignment(VAlign_Bottom);
+		PromptSlot->SetPadding(FMargin(32.f));
+		Label = WidgetTree->ConstructWidget<UTextBlock>();
+		FSlateFontInfo Font = Label->GetFont();
+		Font.Size = 19;
+		Label->SetFont(Font);
+		Label->SetColorAndOpacity(FSlateColor(FLinearColor(.94f, .80f, .54f)));
+		Background->SetContent(Label);
+		SetVoteCount(VoteCount);
+	}
+	return Super::RebuildWidget();
+}
+
+void UIntroSkipPrompt::SetVoteCount(uint8 Count)
+{
+	VoteCount = Count;
+	if (Label)
+	{
+		Label->SetText(FText::Format(NSLOCTEXT("IntroSkip", "VotePrompt", "P · 인트로 건너뛰기  {0}/2"),
+			FText::AsNumber(Count)));
 	}
 }
 
@@ -74,6 +117,76 @@ bool AIntroSequenceDirector::IsMainIntroBlocking(const UWorld* World)
 	}
 	// Loading/actor initialization must not accidentally spawn a pawn before the director exists.
 	return true;
+}
+
+void AIntroSequenceDirector::RequestMainIntroSkip(APlayerController& Controller)
+{
+	UWorld* World = Controller.GetWorld();
+	if (!Controller.HasAuthority() || !IsMainWorld(World) || !World->URL.HasOption(TEXT("PlayIntro")) ||
+		World->GetNetMode() == NM_Standalone || !Controller.HasClientLoadedCurrentWorld())
+	{
+		return;
+	}
+	const AMSAPlayerState* State = Controller.GetPlayerState<AMSAPlayerState>();
+	if (!State || (State->GetPlayerWorld() != EPlayerWorld::Reality && State->GetPlayerWorld() != EPlayerWorld::Mirror))
+	{
+		return;
+	}
+	for (TActorIterator<AIntroSequenceDirector> It(World); It; ++It)
+	{
+		AIntroSequenceDirector* Director = *It;
+		if (!IsValid(Director) || !Director->bIsMainIntroFlow || !Director->bPlaybackRequested ||
+			Director->bMainIntroCompleted || Director->bMainIntroCleanupDone || Director->bFailed)
+		{
+			continue;
+		}
+		bool bAlreadyVoted = false;
+		Director->IntroSkipVoters.Add(&Controller, &bAlreadyVoted);
+		if (!bAlreadyVoted)
+		{
+			UE_LOG(LogIntroSequence, Display, TEXT("INTRO_SKIP_VOTE role=%s"),
+				State->GetPlayerWorld() == EPlayerWorld::Mirror ? TEXT("Mirror") : TEXT("Reality"));
+		}
+		return;
+	}
+}
+
+bool AIntroSequenceDirector::UpdateIntroSkipVotes()
+{
+	bool bRealityVoted = false;
+	bool bMirrorVoted = false;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* Controller = It->Get();
+		if (!IsValid(Controller) || !IntroSkipVoters.Contains(Controller) || !Controller->HasClientLoadedCurrentWorld())
+		{
+			continue;
+		}
+		if (const AMSAPlayerState* State = Controller->GetPlayerState<AMSAPlayerState>())
+		{
+			bRealityVoted |= State->GetPlayerWorld() == EPlayerWorld::Reality;
+			bMirrorVoted |= State->GetPlayerWorld() == EPlayerWorld::Mirror;
+		}
+	}
+	const uint8 Count = static_cast<uint8>(bRealityVoted) + static_cast<uint8>(bMirrorVoted);
+	if (Count != IntroSkipVoteCount)
+	{
+		IntroSkipVoteCount = Count;
+		OnRep_IntroSkipVoteCount();
+		ForceNetUpdate();
+	}
+	return bRealityVoted && bMirrorVoted;
+}
+
+void AIntroSequenceDirector::OnRep_IntroSkipVoteCount()
+{
+	for (const FLocalViewState& View : LocalViews)
+	{
+		if (UIntroSkipPrompt* Prompt = View.SkipPrompt.Get())
+		{
+			Prompt->SetVoteCount(IntroSkipVoteCount);
+		}
+	}
 }
 
 void AIntroSequenceDirector::BeginPlay()
@@ -301,6 +414,7 @@ void AIntroSequenceDirector::CleanupMainIntro(bool bKeepBlack)
 		}
 	}
 	StreamingNotifiedControllers.Reset();
+	IntroSkipVoters.Reset();
 	RestoreLocalViews(bKeepBlack);
 	GetWorld()->GetWorldSettings()->Tags.Remove(ActiveIntroTag);
 }
@@ -514,10 +628,35 @@ void AIntroSequenceDirector::StartLocalPresentation()
 		}
 		UWidgetBlueprintLibrary::SetInputMode_GameOnly(PC);
 		PC->bShowMouseCursor = false;
+		AddLocalSkipControls(*PC, State);
 		if (State.Camera.IsValid())
 		{
 			// Release our waiting fade once. Subsequent fade values belong to the sequence track.
 			State.Camera->StopCameraFade();
+		}
+	}
+}
+
+void AIntroSequenceDirector::AddLocalSkipControls(APlayerController& Controller, FLocalViewState& View)
+{
+	AMSAPlayerController* LocalController = Cast<AMSAPlayerController>(&Controller);
+	if (!bIsMainIntroFlow || GetNetMode() == NM_Standalone || !LocalController)
+	{
+		return;
+	}
+	// The regular controller and pawn input are held until the opening tour finishes.
+	UInputComponent* SkipInput = NewObject<UInputComponent>(&Controller, NAME_None, RF_Transient);
+	SkipInput->RegisterComponent();
+	SkipInput->BindKey(EKeys::P, IE_Pressed, LocalController, &AMSAPlayerController::RequestIntroSkip);
+	Controller.PushInputComponent(SkipInput);
+	View.SkipInput = SkipInput;
+	if (UIntroSkipPrompt* Prompt = CreateWidget<UIntroSkipPrompt>(&Controller, UIntroSkipPrompt::StaticClass()))
+	{
+		Prompt->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Prompt->SetVoteCount(IntroSkipVoteCount);
+		if (Prompt->AddToPlayerScreen(50))
+		{
+			View.SkipPrompt = Prompt;
 		}
 	}
 }
@@ -561,6 +700,18 @@ void AIntroSequenceDirector::RestoreLocalViews(bool bKeepBlack)
 	ReleaseLocalViewTargets();
 	for (const FLocalViewState& State : LocalViews)
 	{
+		if (UIntroSkipPrompt* Prompt = State.SkipPrompt.Get())
+		{
+			Prompt->RemoveFromParent();
+		}
+		if (UInputComponent* Input = State.SkipInput.Get())
+		{
+			if (APlayerController* PC = State.Controller.Get())
+			{
+				PC->PopInputComponent(Input);
+			}
+			Input->DestroyComponent();
+		}
 		if (APlayerController* PC = State.Controller.Get())
 		{
 			PC->SetCinematicMode(State.bWasCinematic, false, false, true, true);
@@ -724,6 +875,12 @@ void AIntroSequenceDirector::Tick(float DeltaSeconds)
 	}
 	else
 	{
+		if (bIsMainIntroFlow && !IntroSkipVoters.IsEmpty() && UpdateIntroSkipVotes())
+		{
+			UE_LOG(LogIntroSequence, Display, TEXT("INTRO_SKIP_APPROVED"));
+			OnSequenceFinished();
+			return;
+		}
 		PlaybackSeconds += SafeDelta;
 		if (PlaybackSeconds > PlaybackDeadline)
 		{
@@ -750,4 +907,5 @@ void AIntroSequenceDirector::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
 	DOREPLIFETIME(AIntroSequenceDirector, bFailed);
 	DOREPLIFETIME(AIntroSequenceDirector, RequiredStreamingRestoreFlags);
 	DOREPLIFETIME(AIntroSequenceDirector, bMainIntroCompleted);
+	DOREPLIFETIME(AIntroSequenceDirector, IntroSkipVoteCount);
 }
