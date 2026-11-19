@@ -45,9 +45,9 @@ UReversedMirrorClueView::UReversedMirrorClueView(const FObjectInitializer& Objec
 	: Super(ObjectInitializer)
 {
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Document(
-		TEXT("/Game/UI/UITexture/Remake/rhint1.rhint1"));
+		TEXT("/Game/UI/UITexture/Remake/T_Lectern_Rug_BOOK.T_Lectern_Rug_BOOK"));
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Symbol(
-		TEXT("/Game/UI/UITexture/Remake/rhint2.rhint2"));
+		TEXT("/Game/UI/UITexture/Remake/T_Lectern_Wood_STAR.T_Lectern_Wood_STAR"));
 	DocumentClue = Document.Object;
 	SymbolClue = Symbol.Object;
 }

@@ -73,7 +73,7 @@ public:
 	TObjectPtr<class USphereComponent> FinalLightInput;
 protected:
 	UPROPERTY(Replicated)
-	bool bFinalBeamEnabled = true;
+	bool bFinalBeamEnabled = false;
 public:
 protected:
 	virtual void BeginPlay() override;
@@ -94,6 +94,10 @@ protected:
 	//발사 방향 회전 축
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Light|Aim")
 	TObjectPtr<USceneComponent> AimPivot;
+
+	// Visual origin in AimPivot space. Zero uses the collision ray origin.
+	UPROPERTY(EditInstanceOnly, Category = "Light|Visuals")
+	FVector ProjectorVisualOutletOffset = FVector::ZeroVector;
 
 	//좌우 회전 속도
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Aim",
@@ -166,7 +170,10 @@ private:
 	bool bTutorialDrawerOpened = false;
 
 	FTimerHandle TutorialBeamTimer;
+	double LastTutorialHitTime = 0.0;
+	void ExpireTutorialBeam();
 	void StopTutorialBeam();
+	TArray<TWeakObjectPtr<AActor>> ProjectorOptics;
 
 	// 두 세계의 영사기가 있는 레벨에서 상대 영사기를 찾습니다.
 	ALightEmitter* FindPairedEmitter() const;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Blueprint/UserWidget.h"
+#include "Engine/TimerHandle.h"
 #include "ArrowBookshelfPuzzle.h"
 #include "BookshelfInputWidget.generated.h"
 
@@ -29,12 +30,13 @@ private:
 	UFUNCTION() void EnterRight();
 	UFUNCTION() void EnterDown();
 	UFUNCTION() void EnterLeft();
-	UFUNCTION() void CloseClicked();
+	void ResetSubmission();
 
 	UPROPERTY() TObjectPtr<UTexture2D> Background;
 	UPROPERTY() TObjectPtr<UTextBlock> SequenceText;
 	UPROPERTY() TObjectPtr<UTextBlock> ResultText;
 	TWeakObjectPtr<AArrowBookshelfPuzzle> Target;
 	TArray<EBookshelfArrow> Sequence;
+	FTimerHandle SubmissionTimeout;
 	bool bAwaitingResult = false;
 };

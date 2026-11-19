@@ -83,10 +83,15 @@ bool ALightMirror::CalculateReflection(const FVector& IncomingDirection, const F
   // 반사 공식: R = D - 2(D·N)N, D는 입사 방향, N은 표면 법선
   OutDirection = (
     Incoming
-    - 2.0f * FVector::DotProduct(Incoming, Normal) * Normal
+    - 2.0f * FVector::DotProduct(Incoming, MirrorFront) * MirrorFront
     ).GetSafeNormal();
 
   return true;
+}
+
+FVector ALightMirror::GetOpticalCenter() const
+{
+  return MirrorMesh->Bounds.Origin;
 }
 
 void ALightMirror::RecordReflection(const FVector& Origin, const FVector& Direction)
@@ -108,7 +113,7 @@ void ALightMirror::GetPrecisionViewRay(FVector& OutOrigin, FVector& OutDirection
     return;
   }
 
-  OutOrigin = MirrorMesh->Bounds.Origin;
+  OutOrigin = GetOpticalCenter();
   OutDirection = MirrorPivot->GetForwardVector();
 }
 

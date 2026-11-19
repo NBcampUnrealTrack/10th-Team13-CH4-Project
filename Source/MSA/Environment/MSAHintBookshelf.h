@@ -4,6 +4,8 @@
 #include "GameFramework/Actor.h"
 #include "MSAHintBookshelf.generated.h"
 
+class UBoxComponent;
+
 class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInterface;
@@ -102,6 +104,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "HintBookshelf")
 	TObjectPtr<UStaticMeshComponent> Body;
+
+	UPROPERTY(VisibleAnywhere, Category = "Collision")
+	TObjectPtr<UBoxComponent> PawnCollision;
 
 	UPROPERTY(VisibleAnywhere, Category = "HintBookshelf")
 	TObjectPtr<UStaticMeshComponent> Interior;

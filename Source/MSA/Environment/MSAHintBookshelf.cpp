@@ -1,6 +1,7 @@
 #include "MSAHintBookshelf.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Components/BoxComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
@@ -19,6 +20,14 @@ AMSAHintBookshelf::AMSAHintBookshelf()
 	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
 	RootComponent = Body;
 	Body->SetCollisionProfileName(TEXT("InvisibleWall"));
+
+	PawnCollision = CreateDefaultSubobject<UBoxComponent>(TEXT("PawnCollision"));
+	PawnCollision->SetupAttachment(Body);
+	PawnCollision->SetCollisionObjectType(ECC_WorldStatic);
+	PawnCollision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	PawnCollision->SetCollisionResponseToAllChannels(ECR_Ignore);
+	PawnCollision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	PawnCollision->SetGenerateOverlapEvents(false);
 
 	Interior = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Interior"));
 	Interior->SetupAttachment(Body);
@@ -115,6 +124,17 @@ void AMSAHintBookshelf::ApplyAll()
 	Ch.bChannel1 = bMirrorWorld;
 
 	Body->SetStaticMesh(BodyMesh);
+	if (BodyMesh && PawnCollision)
+	{
+		const FBox Bounds = BodyMesh->GetBoundingBox();
+		PawnCollision->SetRelativeLocation(Bounds.GetCenter());
+		PawnCollision->SetBoxExtent(Bounds.GetExtent());
+		PawnCollision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	}
+	else if (PawnCollision)
+	{
+		PawnCollision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
 	Body->SetLightingChannels(Ch.bChannel0, Ch.bChannel1, Ch.bChannel2);
 	Interior->SetStaticMesh(InteriorMesh);
 	Interior->SetLightingChannels(Ch.bChannel0, Ch.bChannel1, Ch.bChannel2);
@@ -147,10 +167,13 @@ void AMSAHintBookshelf::ApplyAnswer()
 		return;
 	}
 	TArray<FIntPoint> Path = AConstellationChessBoard::GetAnswerCells(LastPatternId);
-	// The shelf faces the player with the board's row order reversed.
-	for (FIntPoint& Cell : Path)
+	// Only the reality shelf needs the shelf-to-screen row reversal.
+	if (!bMirrorWorld)
 	{
-		Cell.X = 7 - Cell.X;
+		for (FIntPoint& Cell : Path)
+		{
+			Cell.X = 7 - Cell.X;
+		}
 	}
 	HalfBookInstances.SetNum(NumBooks);
 	const FLinearColor Route(0.95f, 0.48f, 0.06f);

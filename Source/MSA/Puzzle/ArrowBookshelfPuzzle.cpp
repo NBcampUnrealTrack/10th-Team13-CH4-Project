@@ -381,6 +381,12 @@ bool AArrowBookshelfPuzzle::ProcessInteraction(
     return false;
 }
 
+bool AArrowBookshelfPuzzle::IsWithinInputRange(const FVector& PlayerLocation) const
+{
+    return MirrorInputBox && FVector::DistSquared(PlayerLocation, MirrorInputBox->GetComponentLocation()) <=
+        FMath::Square(350.0);
+}
+
 bool AArrowBookshelfPuzzle::IsInputComponent(
     const UPrimitiveComponent* Component
 ) const

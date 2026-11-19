@@ -1,93 +1,111 @@
-﻿
 #include "MSA/UI/ItemNotificationWidgetBase.h"
 
-#include "Components/Image.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/TextBlock.h"
-#include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
 
-void UItemNotificationWidgetBase::ShowItemNotification(FName ItemID)
+namespace
 {
-    if (!IMG_AcquiredItem || !TXT_ItemName || !TXT_ItemDescription)
+    UItemNotificationWidgetBase* FindPresenter(APlayerController* Player)
     {
-        return;
-    }
+        if (!Player || !Player->IsLocalController())
+        {
+            return nullptr;
+        }
 
-    UTexture2D* ItemIcon = nullptr;
-    FText ItemName;
-    FText ItemDescription;
+        TArray<UUserWidget*> Widgets;
+        UWidgetBlueprintLibrary::GetAllWidgetsOfClass(
+            Player, Widgets, UItemNotificationWidgetBase::StaticClass(), true);
 
-    if (ItemID == FName(TEXT("MoonLens")))
-    {
-        ItemIcon = MoonLensIcon;
-        ItemName = FText::FromString(TEXT("달 렌즈"));
-        ItemDescription = FText::FromString(
-            TEXT("신비로운 달빛이 담긴 렌즈를 획득했습니다.")
-        );
-    }
-    else if (ItemID == FName(TEXT("StarLens")))
-    {
-        ItemIcon = StarLensIcon;
-        ItemName = FText::FromString(TEXT("별 렌즈"));
-        ItemDescription = FText::FromString(
-            TEXT("반짝이는 별빛이 담긴 렌즈를 획득했습니다.")
-        );
-    }
-    else if (ItemID == FName(TEXT("SunLens")))
-    {
-        ItemIcon = SunLensIcon;
-        ItemName = FText::FromString(TEXT("태양 렌즈"));
-        ItemDescription = FText::FromString(
-            TEXT("따뜻한 태양빛이 담긴 렌즈를 획득했습니다.")
-        );
-    }
-    else if (ItemID == FName(TEXT("Mirror")))
-    {
-        ItemIcon = MirrorIcon;
-        ItemName = FText::FromString(TEXT("거울"));
-        ItemDescription = FText::FromString(
-            TEXT("신비로운 마법 거울을 획득했습니다.")
-        );
-    }
-    else
-    {
-        return;
-    }
-
-    // 아이템 이미지와 텍스트 변경
-    if (ItemIcon)
-    {
-        IMG_AcquiredItem->SetBrushFromTexture(ItemIcon, false);
-        IMG_AcquiredItem->SetVisibility(ESlateVisibility::Visible);
-    }
-    else
-    {
-        IMG_AcquiredItem->SetVisibility(ESlateVisibility::Hidden);
-    }
-
-    TXT_ItemName->SetText(ItemName);
-    TXT_ItemDescription->SetText(ItemDescription);
-
-    // 화면에 표시
-    SetVisibility(ESlateVisibility::Visible);
-
-    // 이전 타이머가 있다면 초기화
-    if (UWorld* World = GetWorld())
-    {
-        World->GetTimerManager().ClearTimer(NotificationTimerHandle);
-
-        // 3초 후 자동으로 숨기기
-        World->GetTimerManager().SetTimer(
-            NotificationTimerHandle,
-            this,
-            &UItemNotificationWidgetBase::HideNotification,
-            3.0f,
-            false
-        );
+        UItemNotificationWidgetBase* Found = nullptr;
+        for (UUserWidget* Widget : Widgets)
+        {
+            if (Widget->GetOwningPlayer() == Player)
+            {
+                Found = CastChecked<UItemNotificationWidgetBase>(Widget);
+                if (Found->IsVisible())
+                {
+                    break;
+                }
+            }
+        }
+        return Found;
     }
 }
 
-void UItemNotificationWidgetBase::HideNotification()
+void UItemNotificationWidgetBase::NotifyPlayer(APlayerController* Player, const FText& Message)
 {
-    SetVisibility(ESlateVisibility::Collapsed);
+    if (!Player || !Player->GetLocalPlayer() || Message.IsEmpty())
+    {
+        return;
+    }
+
+    UItemNotificationWidgetBase* Presenter = FindPresenter(Player);
+    if (!Presenter)
+    {
+        const TSubclassOf<UItemNotificationWidgetBase> WidgetClass = LoadClass<UItemNotificationWidgetBase>(
+            nullptr, TEXT("/Game/UI/WBP_ItemNotification.WBP_ItemNotification_C"));
+        if (!WidgetClass)
+        {
+            return;
+        }
+
+        Presenter = CreateWidget<UItemNotificationWidgetBase>(Player, WidgetClass);
+        if (!Presenter || !Presenter->AddToPlayerScreen(25))
+        {
+            return;
+        }
+    }
+    Presenter->EnqueueMessage(Message);
+}
+
+void UItemNotificationWidgetBase::ShowItemNotification(FName ItemID)
+{
+    static const TMap<FName, FText> Messages = {
+        { TEXT("MoonLens"), NSLOCTEXT("ItemNotification", "MoonLens", "달 렌즈 획득") },
+        { TEXT("StarLens"), NSLOCTEXT("ItemNotification", "StarLens", "별 렌즈 획득") },
+        { TEXT("SunLens"), NSLOCTEXT("ItemNotification", "SunLens", "태양 렌즈 획득") },
+        { TEXT("Mirror"), NSLOCTEXT("ItemNotification", "Mirror", "거울 획득") }
+    };
+    const FText* Message = Messages.Find(ItemID);
+    if (!Message)
+    {
+        return;
+    }
+
+    APlayerController* Player = GetOwningPlayer();
+    if (Player && Player->GetLocalPlayer())
+    {
+        UItemNotificationWidgetBase* Presenter = FindPresenter(Player);
+        (Presenter ? Presenter : this)->EnqueueMessage(*Message);
+    }
+}
+
+void UItemNotificationWidgetBase::EnqueueMessage(const FText& Message)
+{
+    if (UWorld* World = GetWorld(); World && TXT_ItemName)
+    {
+        PendingMessages.Add(Message);
+        if (!World->GetTimerManager().IsTimerActive(NotificationTimerHandle))
+        {
+            ShowNextMessage();
+        }
+    }
+}
+
+void UItemNotificationWidgetBase::ShowNextMessage()
+{
+    if (PendingMessages.IsEmpty())
+    {
+        SetVisibility(ESlateVisibility::Collapsed);
+        return;
+    }
+
+    TXT_ItemName->SetText(PendingMessages[0]);
+    PendingMessages.RemoveAt(0);
+    SetVisibility(ESlateVisibility::HitTestInvisible);
+    GetWorld()->GetTimerManager().SetTimer(
+        NotificationTimerHandle, this, &UItemNotificationWidgetBase::ShowNextMessage, 2.4f, false);
 }

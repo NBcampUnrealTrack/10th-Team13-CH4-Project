@@ -24,6 +24,9 @@ private:
 	UPROPERTY(EditInstanceOnly, Category = "Reward")
 	TSubclassOf<APickupItem> RewardClass;
 
+	UPROPERTY(EditInstanceOnly, Category = "Reward")
+	FText OpenNotification;
+
 	//서랍 이동은 월드 좌표, 보상 배치는 이 액터의 트랜스폼을 사용
 	UPROPERTY(EditInstanceOnly, Category = "Reward")
 	FVector OpenOffset = FVector(0.0, 30.0, 0.0);
@@ -47,4 +50,5 @@ private:
 	void OnRep_Open();
 
 	void CloseAfterPickup();
+	void NotifyDrawerWorld() const;
 };

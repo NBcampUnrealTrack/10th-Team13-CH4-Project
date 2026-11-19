@@ -1,7 +1,9 @@
 #include "FinalPuzzleController.h"
+#include "Algo/Count.h"
 #include "Components/SphereComponent.h"
 #include "GameFramework/Pawn.h"
 #include "../MSAGameMode.h"
+#include "../MSAPlayerController.h"
 #include "../MSAPlayerState.h"
 #include "../Cinematics/OutroSequenceDirector.h"
 #include "../Environment/FinalPortalView.h"
@@ -158,8 +160,8 @@ void AFinalPuzzleController::OnRep_FinalModeActive()
 		const bool bReverseYaw = RealitySide * MirrorSide * (bReverseColumns ? -1.0 : 1.0) < 0.0;
 		LensEmitter->LinkFinalAim(SourceEmitter, bReverseYaw);
 	}
-	// 거울 플레이어 빛 마법 입력부
 	if (SourceEmitter) SourceEmitter->FinalLightInput->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	if (LensEmitter) LensEmitter->FinalLightInput->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	// M1 튜토리얼 수광기가 최종 빛 길을 막지 않게(이 영사기들을 튜토리얼 광원으로 쓰는 수광기만)
 	if (const FObjectProperty* TutorialProp = FindFProperty<FObjectProperty>(ALightReceiver::StaticClass(), TEXT("TutorialEmitter")))
 	{
@@ -205,7 +207,7 @@ void AFinalPuzzleController::RefreshPuzzle()
 			!IsPuzzleSolved() &&
 			GFrameCounter > LastLensChangeFrame && RealityBoard->HasUpdatedLightSample() &&
 			RealityBoard->GetCurrentCell() == Rule->Cell &&
-			(!bUseLinkedLightInput || bLinkedLightPowered) &&
+			(!bUseLinkedLightInput || GetActiveLightWorld() == EPlayerWorld::Mirror) &&
 			RealityBoard->IsReceivingFrom(bUseLinkedLightInput ? LensEmitter.Get() : SourceEmitter.Get());
 		if (bMatches)
 		{
@@ -378,7 +380,8 @@ bool AFinalPuzzleController::TrySubmitFinalCombination()
 {
 	if (!HasAuthority() || !HasValidConfiguration() || IsPuzzleSolved() ||
 		GFrameCounter <= LastLensChangeFrame || LensSlots != FinalLensOrder ||
-		(bUseLinkedLightInput && !bLinkedLightPowered) || !ReceivesFrom(FinalMirror, LensEmitter)) return false;
+		(bUseLinkedLightInput && GetActiveLightWorld() != EPlayerWorld::Reality) ||
+		!ReceivesFrom(FinalMirror, LensEmitter)) return false;
 	SetPuzzlePhase(EFinalPuzzlePhase::Solved);
 	return true;
 }
@@ -492,13 +495,9 @@ void AFinalPuzzleController::ShowClearScreen()
 	const TSubclassOf<UUserWidget> WidgetClass = ClearWidgetClass ? ClearWidgetClass : TSubclassOf<UUserWidget>(UMSAClearWidget::StaticClass());
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
-		APlayerController* PC = It->Get();
-		if (PC && PC->IsLocalController())
+		if (AMSAPlayerController* PC = Cast<AMSAPlayerController>(It->Get()))
 		{
-			if (UUserWidget* Widget = CreateWidget<UUserWidget>(PC, WidgetClass))
-			{
-				Widget->AddToViewport(100);
-			}
+			PC->ShowClearNotification(WidgetClass);
 		}
 	}
 }
@@ -669,27 +668,72 @@ bool AFinalPuzzleController::TryUseLensSlot(
 	return true;
 }
 
+ALightEmitter* AFinalPuzzleController::GetLightInputEmitter(EPlayerWorld PlayerWorld) const
+{
+	if (!bUseLinkedLightInput || !bFinalModeActive || IsPuzzleSolved())
+	{
+		return nullptr;
+	}
+
+	switch (PlayerWorld)
+	{
+	case EPlayerWorld::Mirror: return SourceEmitter.Get();
+	case EPlayerWorld::Reality: return LensEmitter.Get();
+	default: return nullptr;
+	}
+}
+
+EPlayerWorld AFinalPuzzleController::GetActiveLightWorld() const
+{
+	const auto IsCastingFromWorld = [this](const APawn* Pawn, EPlayerWorld World)
+	{
+		const AMSAPlayerState* State = Pawn && Pawn->GetController() ? Pawn->GetPlayerState<AMSAPlayerState>() : nullptr;
+		return State && State->GetPlayerWorld() == World && IsValid(GetLightInputEmitter(World));
+	};
+	const bool bRealityCasting = IsCastingFromWorld(RealityLightCaster.Get(), EPlayerWorld::Reality);
+	const bool bMirrorCasting = IsCastingFromWorld(MirrorLightCaster.Get(), EPlayerWorld::Mirror);
+	// When both players cast, give the world needed for the current lens setup priority.
+	if (bMirrorCasting && (!bRealityCasting || Algo::CountIf(LensSlots, &IsLensType) == 1))
+	{
+		return EPlayerWorld::Mirror;
+	}
+	return bRealityCasting ? EPlayerWorld::Reality : EPlayerWorld::Unassigned;
+}
+
 void AFinalPuzzleController::SetLightPower(APawn* Pawn, bool bPowered)
 {
-	if (!HasAuthority() || !bUseLinkedLightInput || !bFinalModeActive) return;
+	if (!HasAuthority() || !bUseLinkedLightInput || !bFinalModeActive || !IsValid(Pawn))
+	{
+		return;
+	}
+
 	if (bPowered)
 	{
-		const AMSAPlayerState* State = Pawn ? Pawn->GetPlayerState<AMSAPlayerState>() : nullptr;
-		if (!State || State->GetPlayerWorld() != EPlayerWorld::Mirror || !Pawn->GetController()) return;
-		if (PowerOwner.IsValid() && PowerOwner != Pawn) return;
-		PowerOwner = Pawn;
+		const AMSAPlayerState* State = Pawn->GetController() ? Pawn->GetPlayerState<AMSAPlayerState>() : nullptr;
+		if (!State || !IsValid(GetLightInputEmitter(State->GetPlayerWorld())))
+		{
+			return;
+		}
+		TWeakObjectPtr<APawn>& Caster = State->GetPlayerWorld() == EPlayerWorld::Mirror
+			? MirrorLightCaster : RealityLightCaster;
+		Caster = Pawn;
 	}
-	else if (PowerOwner == Pawn) PowerOwner.Reset();
+	else
+	{
+		if (RealityLightCaster == Pawn) RealityLightCaster.Reset();
+		if (MirrorLightCaster == Pawn) MirrorLightCaster.Reset();
+	}
 	UpdateLinkedLight();
 }
 
 void AFinalPuzzleController::UpdateLinkedLight()
 {
-	if (!HasAuthority() || !bUseLinkedLightInput || !bFinalModeActive) return;
-	const APawn* Pawn = PowerOwner.Get();
-	const AMSAPlayerState* State = Pawn ? Pawn->GetPlayerState<AMSAPlayerState>() : nullptr;
-	bLinkedLightPowered = Pawn && Pawn->GetController() && State &&
-		State->GetPlayerWorld() == EPlayerWorld::Mirror && !IsPuzzleSolved();
+	if (!HasAuthority() || !bUseLinkedLightInput || !bFinalModeActive)
+	{
+		return;
+	}
+
+	bLinkedLightPowered = GetActiveLightWorld() != EPlayerWorld::Unassigned;
 	if (SourceEmitter) SourceEmitter->SetFinalBeamEnabled(bLinkedLightPowered);
 	if (LensEmitter) LensEmitter->SetFinalBeamEnabled(bLinkedLightPowered);
 }

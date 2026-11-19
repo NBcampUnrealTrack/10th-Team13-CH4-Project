@@ -61,7 +61,7 @@ namespace
 		{
 			const TSharedPtr<SViewport> GameViewport = Viewport.Pin();
 			UFinalPuzzleInteractionComponent* Component = Interaction.Get();
-			if (Event.GetKey() != EKeys::Tilde || !GameViewport || !Component || !Component->IsViewingLens() ||
+			if (Event.GetKey() != EKeys::P || !GameViewport || !Component || !Component->IsViewingLens() ||
 				(SlateApp.GetUserFocusedWidget(Event.GetUserIndex()) != GameViewport && !GameViewport->HasFocusedDescendants()))
 			{
 				return false;
@@ -78,6 +78,21 @@ namespace
 		TWeakObjectPtr<UFinalPuzzleInteractionComponent> Interaction;
 		TWeakPtr<SViewport> Viewport;
 	};
+
+	FVector ResolveLensCameraPosition(UWorld& World, const ALightEmitter& Emitter, const APawn& Viewer,
+		const FVector& Center, const FVector& Offset)
+	{
+		const FVector Desired = Center + Offset;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(LensCamera), false, &Emitter);
+		Params.AddIgnoredActor(&Viewer);
+		// The focus point is inside the attached rail's collision. Only the room should limit this view.
+		TArray<AActor*> ProjectorAssembly;
+		Emitter.GetAttachedActors(ProjectorAssembly, true, true);
+		Params.AddIgnoredActors(ProjectorAssembly);
+		FHitResult Hit;
+		return World.SweepSingleByChannel(Hit, Center, Desired, FQuat::Identity, ECC_Pawn,
+			FCollisionShape::MakeSphere(8.f), Params) ? Hit.Location : Desired;
+	}
 
 	AActor* GetRootActor(AActor* Actor)
 	{
@@ -207,10 +222,20 @@ FText UFinalPuzzleInteractionComponent::GetInteractionPrompt(const FHitResult& H
 	{
 		return NSLOCTEXT("Interaction", "FinalLensSlot", "렌즈 슬롯 열기");
 	}
-	const AFinalCrystalBoard* Board = Cast<AFinalCrystalBoard>(GetRootActor(Hit.GetActor()));
+	AActor* Target = GetRootActor(Hit.GetActor());
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const AMSAPlayerState* State = Pawn ? Pawn->GetPlayerState<AMSAPlayerState>() : nullptr;
+	const EPlayerWorld PlayerWorld = State ? State->GetPlayerWorld() : EPlayerWorld::Unassigned;
+	const AFinalPuzzleController* Puzzle = FindPuzzle(GetWorld(), Target);
+	if (Puzzle && Target == Puzzle->GetLightInputEmitter(PlayerWorld))
+	{
+		return PlayerWorld == EPlayerWorld::Mirror
+			? NSLOCTEXT("Interaction", "InspectLensWithLight", "영사기 조작 · 빛 마법으로 렌즈 색 확인")
+			: NSLOCTEXT("Interaction", "CompleteFinalPuzzleWithLight", "영사기 조작 · 빛 마법으로 최종 거울 비추기");
+	}
+	const AFinalCrystalBoard* Board = Cast<AFinalCrystalBoard>(Target);
 	if (Board && IsPlayerWorld(false))
 	{
-		const AFinalPuzzleController* Puzzle = FindPuzzle(GetWorld(), Board);
 		if (Puzzle && Board == Puzzle->GetMirrorBoard())
 		{
 			return NSLOCTEXT("Interaction", "FinalCrystalBoard", "수정구슬 판 조작하기");
@@ -333,8 +358,8 @@ void UFinalPuzzleInteractionComponent::ClientBeginLensView_Implementation(ALight
 	const double Distance = FMath::Max(60.0, FVector::Dist(First, Last) * 2.4);
 	LensCameraOffset = ViewSide * Distance + FVector::UpVector * (Distance * 0.4);
 
-	ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(
-		Center + LensCameraOffset, (-LensCameraOffset).Rotation());
+	const FVector Location = ResolveLensCameraPosition(*GetWorld(), *Emitter, *Character, Center, LensCameraOffset);
+	ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(Location, (Center - Location).Rotation());
 	if (!Camera)
 	{
 		ServerEndLensView();
@@ -384,10 +409,13 @@ bool UFinalPuzzleInteractionComponent::HandleLensSelection(const FVector2D& Inpu
 
 void UFinalPuzzleInteractionComponent::UpdateLensCamera()
 {
+	const APawn* Viewer = Cast<APawn>(GetOwner());
+	const ALightEmitter* Emitter = ViewedLensEmitter.Get();
 	FVector Center;
-	if (LensCamera.IsValid() && GetLensSlotCenter(ViewedLensEmitter.Get(), SelectedLensSlot, Center))
+	if (Viewer && LensCamera.IsValid() && GetLensSlotCenter(Emitter, SelectedLensSlot, Center))
 	{
-		LensCamera->SetActorLocation(Center + LensCameraOffset);
+		const FVector Location = ResolveLensCameraPosition(*GetWorld(), *Emitter, *Viewer, Center, LensCameraOffset);
+		LensCamera->SetActorLocationAndRotation(Location, (Center - Location).Rotation());
 	}
 }
 
@@ -520,6 +548,7 @@ void UFinalPuzzleInteractionComponent::ClientRejectBoardView_Implementation(AFin
 	if (ViewedBoard.Get() == Board)
 	{
 		CloseBoardViewLocal();
+		OnBoardViewEnded.Broadcast();
 	}
 }
 
@@ -665,13 +694,18 @@ void UFinalPuzzleInteractionComponent::TickComponent(float DeltaTime, ELevelTick
 		return;
 	}
 
-	// 거울 플레이어 빛 마법이 거울 영사기 입력부에 닿는지 확인
-	const bool bMirror = IsPlayerWorld(false);
-	AActor* Hit = bLightHeld && bMirror ? TraceTarget(1000.f) : nullptr;
+	const AMSAPlayerState* State = Pawn->GetPlayerState<AMSAPlayerState>();
+	const EPlayerWorld PlayerWorld = State ? State->GetPlayerWorld() : EPlayerWorld::Unassigned;
+	AActor* Hit = bLightHeld && PlayerWorld != EPlayerWorld::Unassigned ? TraceTarget(1000.f) : nullptr;
+	if (ALightEmitter* Emitter = Cast<ALightEmitter>(Hit); Emitter && PlayerWorld == EPlayerWorld::Reality)
+	{
+		Emitter->ChargeFromLightMagic();
+	}
+
 	AFinalPuzzleController* HitPuzzle = nullptr;
 	for (TActorIterator<AFinalPuzzleController> It(GetWorld()); It; ++It)
 	{
-		if (Hit && It->bUseLinkedLightInput && !It->IsPuzzleSolved() && Hit == It->GetSourceEmitter())
+		if (Hit && Hit == It->GetLightInputEmitter(PlayerWorld))
 		{
 			HitPuzzle = *It;
 		}

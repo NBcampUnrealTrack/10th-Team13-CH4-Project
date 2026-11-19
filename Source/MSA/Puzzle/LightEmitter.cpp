@@ -50,6 +50,8 @@ ALightEmitter::ALightEmitter()
 namespace
 {
 	constexpr int32 LensSlotCount = 3;
+	constexpr float TutorialChargeDuration = 5.f;
+	const FName ProjectorAssemblyTag(TEXT("M1_Projector"));
 
 	//맵 인스턴스에서 메시가 비어 있어도 슬롯에 맞는 기존 렌즈를 표시
 	const TCHAR* const DefaultLensMeshPaths[LensSlotCount] = {
@@ -86,6 +88,16 @@ ALightEmitter* ALightEmitter::FindPairedEmitter() const
 void ALightEmitter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	TArray<AActor*> AttachedActors;
+	GetAttachedActors(AttachedActors, true, true);
+	for (AActor* Attached : AttachedActors)
+	{
+		if (IsValid(Attached) && Attached->ActorHasTag(ProjectorAssemblyTag))
+		{
+			ProjectorOptics.Add(Attached);
+		}
+	}
 
 	if (bFinalPuzzleManaged) return;
 	PairedEmitter = FindPairedEmitter();
@@ -321,15 +333,32 @@ void ALightEmitter::ChargeFromLightMagic()
 		return;
 	}
 
-	//마지막 적중부터 다시 5초 진행
-	bTutorialBeamActive = true;
-	GetWorldTimerManager().SetTimer(
-		TutorialBeamTimer, this, &ALightEmitter::StopTutorialBeam, 5.0f, false);
-	ForceNetUpdate();
+	LastTutorialHitTime = GetWorld()->GetTimeSeconds();
+	if (!bTutorialBeamActive)
+	{
+		bTutorialBeamActive = true;
+		GetWorldTimerManager().SetTimer(
+			TutorialBeamTimer, this, &ALightEmitter::ExpireTutorialBeam, TutorialChargeDuration, false);
+		ForceNetUpdate();
+	}
+}
+
+void ALightEmitter::ExpireTutorialBeam()
+{
+	const double SecondsRemaining = LastTutorialHitTime + TutorialChargeDuration - GetWorld()->GetTimeSeconds();
+	if (SecondsRemaining > UE_KINDA_SMALL_NUMBER)
+	{
+		GetWorldTimerManager().SetTimer(
+			TutorialBeamTimer, this, &ALightEmitter::ExpireTutorialBeam, SecondsRemaining, false);
+		return;
+	}
+
+	StopTutorialBeam();
 }
 
 void ALightEmitter::StopTutorialBeam()
 {
+	GetWorldTimerManager().ClearTimer(TutorialBeamTimer);
 	bTutorialBeamActive = false;
 	UpdateReceiver(nullptr);
 	ForceNetUpdate();
@@ -389,16 +418,18 @@ void ALightEmitter::UpdateBeam()
 		? FindComponentByClass<UProjectorBeamVFXComponent>() : nullptr;
 
 	// 거울 영사기는 현실 영사기의 복제된 발사 상태와 같은 시간을 사용
-	const ALightEmitter* TutorialSource = bUseTutorialCharge ? this : PairedEmitter.Get();
+	const AFinalPuzzleController* LensPuzzle = SharedLensPuzzle.Get();
+	const ALightEmitter* TutorialSource = bUseTutorialCharge ? this
+		: (LensPuzzle ? LensPuzzle->GetLensEmitter() : PairedEmitter.Get());
 	const bool bTutorialBeam = !bFinalPuzzleManaged && TutorialSource &&
 		TutorialSource->bUseTutorialCharge && !TutorialSource->bFinalPuzzleManaged;
-	const AFinalPuzzleController* LensPuzzle = SharedLensPuzzle.Get();
-	// M4에서는 렌즈 3개가 꽂힌 동안 튜토리얼 충전 시간과 관계없이 발사함.
-	const bool bM4BeamPowered = !bFinalPuzzleManaged && LensPuzzle &&
-		IsValid(LensPuzzle->ActivationGate) && LensPuzzle->HasAllLensesInstalled();
-	const bool bBeamDisabled = bFinalPuzzleManaged ? !bFinalBeamEnabled
-		: !bM4BeamPowered && bTutorialBeam && !TutorialSource->bTutorialBeamActive;
-	if (!World || !BeamOrigin || bBeamDisabled)
+	const AReflectionPuzzleGate* Gate = LensPuzzle ? LensPuzzle->ActivationGate.Get() : nullptr;
+	const bool bWaitingForFinalMode = IsValid(Gate) && Gate->IsOpen();
+	const bool bM4Ready = !bFinalPuzzleManaged && IsValid(Gate) && !bWaitingForFinalMode &&
+		(!bTutorialBeam || TutorialSource->bTutorialAimUnlocked);
+	const bool bBeamEnabled = bFinalPuzzleManaged ? bFinalBeamEnabled : !bWaitingForFinalMode &&
+		(bTutorialBeam ? TutorialSource->bTutorialBeamActive : bM4Ready || !LensPuzzle);
+	if (!World || !BeamOrigin || !bBeamEnabled)
 	{
 		if (BeamVFX)
 		{
@@ -410,29 +441,48 @@ void ALightEmitter::UpdateBeam()
 
 	ALightReceiver* CurrentReceiver = nullptr;
 
-	//세 렌즈가 모두 장착된 경우에만 서버에서 보드판 도달을 검사
-	AReflectionPuzzleGate* PuzzleGate = HasAuthority() && AreAllLensesAttached()
-		? ReflectionPuzzleGate.Get() : nullptr;
+	// Use the same M4 path on the server and clients. Only the server opens the gate.
+	const bool bCanOpenReflectionGate = LensPuzzle ? bM4Ready : AreAllLensesAttached();
+	AReflectionPuzzleGate* PuzzleGate = bCanOpenReflectionGate ? ReflectionPuzzleGate.Get() : nullptr;
 
 	//발사기 시작
 	FVector Start = BeamOrigin->GetComponentLocation();
 	FVector Direction = BeamOrigin->GetForwardVector();
+	FCollisionQueryParams QueryParams;
+	QueryParams.AddIgnoredActor(this);
+	FCollisionQueryParams OutgoingParams(QueryParams);
+	bool bHasOptics = false;
+	for (const TWeakObjectPtr<AActor>& Optic : ProjectorOptics)
+	{
+		if (const AActor* AttachedOptic = Optic.Get())
+		{
+			OutgoingParams.AddIgnoredActor(AttachedOptic);
+			bHasOptics = true;
+		}
+	}
+	if (bHasOptics)
+	{
+		// Keep the collision ray on the original optical axis through the rotating assembly.
+		Start += Direction * FVector::DotProduct(AimPivot->GetComponentLocation() - Start, Direction);
+	}
+
+	const bool bUseVisualOutlet = AimPivot && !ProjectorVisualOutletOffset.IsZero();
 	TArray<FVector, TInlineAllocator<10>> BeamPath;
 	if (BeamVFX)
 	{
-		BeamPath.Add(Start);
+		BeamPath.Add(bUseVisualOutlet
+			? AimPivot->GetComponentTransform().TransformPosition(ProjectorVisualOutletOffset) : Start);
 	}
 
 	//전체 길이가 MaxDistance 넘지 않게
 	float RemainingDistance = FMath::Max(0.f, MaxDistance);
 
-	FCollisionQueryParams QueryParams;
-	QueryParams.AddIgnoredActor(this);
-
 	const int32 ReflectionLimit = FMath::Max(0, MaxReflections);
 
 	//반사 관문의 정답 경로 검사용: 지금까지 거친 거울
 	TArray<const AActor*, TInlineAllocator<8>> PathMirrors;
+	ALightMirror* PreviousMirror = nullptr;
+	FVector PreviousMirrorImpact = FVector::ZeroVector;
 
 	for (int32 Bounce = 0; Bounce <= ReflectionLimit; ++Bounce)
 	{
@@ -441,38 +491,33 @@ void ALightEmitter::UpdateBeam()
 			break;
 		}
 
+		const FCollisionQueryParams& SegmentQuery = Bounce == 0 ? OutgoingParams : QueryParams;
 		const FVector End = Start + Direction * RemainingDistance;
-
 		FHitResult Hit;
-
-		bool bHit = World->LineTraceSingleByChannel(
-			Hit,
-			Start,
-			End,
-			ECC_Visibility,
-			QueryParams);
-		if (Bounce == 0 && bHit && Hit.Distance <= KINDA_SMALL_NUMBER)
+		const bool bDirectHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, SegmentQuery);
+		const bool bGuidedHit = IsValid(PuzzleGate) && PuzzleGate->TryGuideBeam(
+			PathMirrors, Start, RemainingDistance, SegmentQuery, Bounce == 0, Direction, Hit);
+		const bool bHit = bDirectHit || bGuidedHit;
+		if (PreviousMirror)
 		{
-			const AActor* Housing = Hit.GetActor();
-			static const FName ProjectorAssemblyTag(TEXT("M1_Projector"));
-			if (Housing && Housing->GetAttachParentActor() == this && Housing->ActorHasTag(ProjectorAssemblyTag))
-			{
-				// The fixed lens housing can enclose the beam origin. Only the outgoing trace skips it.
-				FCollisionQueryParams OutletParams(QueryParams);
-				OutletParams.AddIgnoredActor(Housing);
-				bHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, OutletParams);
-			}
+			PreviousMirror->RecordReflection(PreviousMirrorImpact, Direction);
+			PreviousMirror = nullptr;
 		}
 
-		//충돌 했다면 표면에서 멈추고 아니면 최대거리까지 표시
+		// Stop at the first blocking surface in the selected direction.
 		const FVector BeamEnd = bHit ? Hit.ImpactPoint : End;
 		if (BeamVFX)
 		{
+			if (Bounce == 0 && bUseVisualOutlet &&
+				FVector::DotProduct(BeamEnd - BeamPath[0], Direction) <= 0.0)
+			{
+				BeamPath[0] = BeamEnd;
+			}
 			BeamPath.Add(BeamEnd);
 		}
 
 		//디버그 표시를 꺼도 경로 계산 가능
-		if (!BeamVFX && (bDrawDebug || bM4BeamPowered || (bTutorialBeam && TutorialSource != this)))
+		if (!BeamVFX && (bDrawDebug || bM4Ready || (bTutorialBeam && TutorialSource != this)))
 		{
 			DrawDebugLine(World, Start, BeamEnd, FColor::Red, false, -1.f, 0, 2.f);
 
@@ -525,7 +570,8 @@ void ALightEmitter::UpdateBeam()
 			{
 				break;
 			}
-			Mirror->RecordReflection(Hit.ImpactPoint, ReflectedDirection);
+			PreviousMirror = Mirror;
+			PreviousMirrorImpact = Hit.ImpactPoint;
 			PathMirrors.Add(Mirror);
 		}
 		else if (Cast<AConstellationGlobe>(Hit.GetActor()))
@@ -569,10 +615,14 @@ void ALightEmitter::UpdateBeam()
 		Start = BeamEnd + Direction * Offset;
 		RemainingDistance -= Offset;
 	}
-	
+	if (PreviousMirror)
+	{
+		PreviousMirror->RecordReflection(PreviousMirrorImpact, Direction);
+	}
+
 	if (BeamVFX)
 	{
-		if (bTutorialBeam && !bM4BeamPowered && IsValid(TutorialProjectionVisual) &&
+		if (bTutorialBeam && !bM4Ready && IsValid(TutorialProjectionVisual) &&
 			!TutorialProjectionVisual->IsHidden())
 		{
 			// Keep the puzzle trace and receiver logic intact. Aim the visible tutorial beam at the projected clue.
@@ -685,7 +735,7 @@ void ALightEmitter::OnRep_CurrentYaw()
 
 void ALightEmitter::SetFinalBeamEnabled(bool bEnabled)
 {
-	if (!HasAuthority() || !bFinalPuzzleManaged) return;
+	if (!HasAuthority() || !bFinalPuzzleManaged || bFinalBeamEnabled == bEnabled) return;
 	bFinalBeamEnabled = bEnabled;
 	if (!bEnabled) UpdateReceiver(nullptr);
 	ForceNetUpdate();
@@ -709,6 +759,7 @@ void ALightEmitter::EnterFinalPuzzleMode(bool bMirrorSide)
 	if (HasAuthority())
 	{
 		AttachedLensMask = 0;
+		StopTutorialBeam();
 		SetFinalBeamEnabled(false);
 	}
 }

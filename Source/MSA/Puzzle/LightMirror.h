@@ -40,6 +40,7 @@ public:
 	//현재 거울판이 장착 되어있는지 확인
 	bool IsMirrorAttached() const { return bMirrorAttached; }
 	void SetMirrorAttached(bool bAttached);
+	FVector GetOpticalCenter() const;
 	void RecordReflection(const FVector& Origin, const FVector& Direction);
 	void GetPrecisionViewRay(FVector& OutOrigin, FVector& OutDirection) const;
 

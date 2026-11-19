@@ -50,6 +50,9 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	virtual void Tick(float DeltaTime) override;
+	bool ConstrainFirstPersonView(FMinimalViewInfo& View) const;
+	bool IsUsingInteractionCamera() const;
+	bool IsFirstPersonEquipmentObstructed(const FVector& ViewLocation) const;
 	
 	// 조사 시작 시 블루프린트에 알림
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Inspect")
@@ -244,11 +247,8 @@ private:
 	void StartLightMagic();
 	void StopLightMagic();
 
-	void CheckLightMagicHit();
 
 	//클라이언트의 적중 요청을 서버에서 검사
-	UFUNCTION(Server, Reliable)
-	void ServerChargeTutorialEmitter(ALightEmitter* Emitter);
 
 	friend class UTutorialPuzzleWidget;
 
@@ -265,7 +265,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTutorialPuzzleWidget> TutorialPuzzleWidget;
-	TWeakObjectPtr<AActor> PreviousLightHitActor;
 
 	//발사기 참조
 	TWeakObjectPtr<ALightEmitter> ControlledEmitter;
@@ -456,6 +455,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMagicPatternWidget> MagicPatternWidget;
 
+    UPROPERTY(Transient)
+    TObjectPtr<UMagicPatternWidget> GlobeClueWidget;
+
 	//사용할 디자인 클래스를 지정
 	UPROPERTY(EditDefaultsOnly, Category = "Magic Pattern")
 	TSubclassOf<UMagicPatternWidget> MagicPatternWidgetClass;
@@ -464,6 +466,8 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UBookshelfInputWidget> NativeBookshelfView;
+
+	TWeakObjectPtr<AArrowBookshelfPuzzle> ServerBookshelfSession;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UReversedMirrorClueView> CapturedBookClue;

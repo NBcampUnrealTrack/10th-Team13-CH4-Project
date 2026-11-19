@@ -64,4 +64,6 @@ protected:
     // 서버에서 변경된 아이템 목록이 클라이언트에 복제되면 호출
     UFUNCTION()
     void OnRep_Items();
+
+    void BroadcastLocalInventoryChanged();
 };
