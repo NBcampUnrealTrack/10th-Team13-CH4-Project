@@ -54,6 +54,9 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Chess Board")
 	bool TryMove(EPlayerWorld PlayerWorld, const FIntPoint& ViewDelta);
 
+	//현재 별자리는 유지하고 시작 칸으로 초기화함
+	bool ResetProgress();
+
 	//현실판 기준 칸 반환
 	FIntPoint GetCurrentCell() const;
 

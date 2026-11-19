@@ -15,6 +15,7 @@ class MSA_API ALightReceiver : public AActor
 	
 public:
 	ALightReceiver();
+	void RefreshTutorialPattern();
 
 	virtual void GetLifetimeReplicatedProps(
 		TArray<FLifetimeProperty>& OutLifetimeProps

@@ -388,6 +388,10 @@ private:
 
 	//이동키를 처음 눌렀을때 체스판에 한칸 이동 요청
 	void MoveChessPiece(const FInputActionValue& Value);
+	void ResetChessBoard();
+
+	UFUNCTION(Server, Reliable)
+	void ServerResetChessBoard();
 	void CloseChessBoardView();
 
 	TWeakObjectPtr<AConstellationChessBoard> ServerControlledChessBoard;

@@ -1,4 +1,5 @@
 #include "ConstellationGlobe.h"
+#include "LightEmitter.h"
 #include "ConstellationGlobeVFXComponent.h"
 #include "PuzzleRewardDrawer.h"
 
@@ -240,12 +241,32 @@ void AConstellationGlobe::SelectPattern()
   }
 
   const int32 LastIndex = Patterns.Num() - 1;
+  TArray<int32> RandomCandidates;
+  for (int32 Candidate = 0; Candidate < Patterns.Num(); ++Candidate)
+  {
+    const FName Id = Patterns[Candidate].PatternId;
+    if (Id == TEXT("Swan") || Id == TEXT("Crown") || Id == TEXT("Whale") || Id == TEXT("Fox"))
+    {
+      RandomCandidates.Add(Candidate);
+    }
+  }
+  if (bRandomizePattern && RandomCandidates.IsEmpty())
+  {
+    return;
+  }
   const int32 Index = bRandomizePattern
-    ? FMath::RandRange(0, LastIndex)
+    ? RandomCandidates[FMath::RandRange(0, RandomCandidates.Num() - 1)]
     : FMath::Clamp(PreviewPatternIndex, 0, LastIndex);
 
   const FConstellationPattern& Pattern = Patterns[Index];
   SelectedPatternId = Pattern.PatternId;
+  if (HasAuthority())
+  {
+    for (TActorIterator<ALightEmitter> It(GetWorld()); It; ++It)
+    {
+      It->SetTutorialPattern(SelectedPatternId);
+    }
+  }
 
   //별자리의 가로/세로 폭을 기존의 65%로 줄이기
   constexpr float PatternScale = 0.65f;

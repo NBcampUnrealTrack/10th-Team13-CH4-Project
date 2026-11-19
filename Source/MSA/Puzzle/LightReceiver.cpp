@@ -1,4 +1,6 @@
 #include "LightReceiver.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/Texture2D.h"
 #include "LightEmitter.h"
 
 #include "Components/SceneComponent.h"
@@ -29,6 +31,7 @@ ALightReceiver::ALightReceiver()
 void ALightReceiver::BeginPlay()
 {
     Super::BeginPlay();
+    RefreshTutorialPattern();
     RefreshMirrorHint();
 }
 
@@ -78,6 +81,7 @@ void ALightReceiver::SetLightSource(AActor* Source, bool bReceiving)
     bIsActive = bNewActive;
 
     // 기존 빛 활성화 연출 유지
+    RefreshTutorialPattern();
     RefreshMirrorHint();
     OnActivationChanged(bIsActive);
 }
@@ -93,6 +97,59 @@ void ALightReceiver::GetLifetimeReplicatedProps(
 
 void ALightReceiver::OnRep_IsActive()
 {
+    RefreshTutorialPattern();
     RefreshMirrorHint();
     OnActivationChanged(bIsActive);
+}
+
+void ALightReceiver::RefreshTutorialPattern()
+{
+    if (!IsValid(TutorialEmitter) || !IsValid(MirrorHintActor))
+    {
+        return;
+    }
+
+    const FName Pattern = TutorialEmitter->GetTutorialPattern();
+    FString Asset;
+    if (Pattern == TEXT("Swan")) Asset = TEXT("01_Swan");
+    else if (Pattern == TEXT("Whale")) Asset = TEXT("02_Whale");
+    else if (Pattern == TEXT("Fox")) Asset = TEXT("03_Fox");
+    else if (Pattern == TEXT("Crown")) Asset = TEXT("04_Crown");
+    else return;
+
+    UTexture2D* Texture = LoadObject<UTexture2D>(nullptr,
+        *FString::Printf(TEXT("/Game/NewFolder1/%s.%s"), *Asset, *Asset));
+    if (!Texture)
+    {
+        return;
+    }
+
+    TArray<UStaticMeshComponent*> Meshes;
+    MirrorHintActor->GetComponents(Meshes);
+    for (UStaticMeshComponent* Mesh : Meshes)
+    {
+        for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
+        {
+            UMaterialInstanceDynamic* Material = Mesh->CreateAndSetMaterialInstanceDynamic(Slot);
+            if (!Material) continue;
+            TArray<FMaterialParameterInfo> Parameters;
+            TArray<FGuid> Ids;
+            Material->GetAllTextureParameterInfo(Parameters, Ids);
+            if (Parameters.IsEmpty())
+            {
+                UMaterialInterface* HintMaterial = LoadObject<UMaterialInterface>(nullptr,
+                    TEXT("/Engine/EngineMaterials/Widget3DPassThrough_Masked.Widget3DPassThrough_Masked"));
+                if (HintMaterial)
+                {
+                    Material = UMaterialInstanceDynamic::Create(HintMaterial, Mesh);
+                    Material->SetTextureParameterValue(TEXT("SlateUI"), Texture);
+                    Mesh->SetMaterial(Slot, Material);
+                }
+            }
+            for (const FMaterialParameterInfo& Parameter : Parameters)
+            {
+                Material->SetTextureParameterValue(Parameter.Name, Texture);
+            }
+        }
+    }
 }
