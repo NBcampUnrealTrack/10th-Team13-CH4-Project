@@ -146,7 +146,7 @@ void UInventoryWidgetBase::RefreshInventory()
         if (Icon)
         {
             ItemSlot->SetBrushFromTexture(Icon, false);
-            ItemSlot->SetVisibility(ESlateVisibility::Visible);
+            ItemSlot->SetVisibility(ESlateVisibility::HitTestInvisible);
         }
         else
         {

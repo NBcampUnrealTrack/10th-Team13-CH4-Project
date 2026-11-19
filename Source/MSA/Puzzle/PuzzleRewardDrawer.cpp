@@ -1,6 +1,7 @@
 #include "PuzzleRewardDrawer.h"
 
 #include "../Player/PickupItem.h"
+#include "../UI/ItemNotificationWidgetBase.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
@@ -86,4 +87,8 @@ void APuzzleRewardDrawer::OnRep_Open()
 	}
 	Drawer->SetActorLocation(bOpen ? ClosedLocation + OpenOffset : ClosedLocation);
 	bDrawerMoved = bOpen;
+	if (bOpen)
+	{
+		UItemNotificationWidgetBase::NotifyLocalPlayers(GetWorld(), OpenNotification);
+	}
 }
