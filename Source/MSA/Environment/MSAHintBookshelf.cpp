@@ -146,7 +146,12 @@ void AMSAHintBookshelf::ApplyAnswer()
 	{
 		return;
 	}
-	const TArray<FIntPoint> Path = AConstellationChessBoard::GetAnswerCells(LastPatternId);
+	TArray<FIntPoint> Path = AConstellationChessBoard::GetAnswerCells(LastPatternId);
+	// The shelf faces the player with the board's row order reversed.
+	for (FIntPoint& Cell : Path)
+	{
+		Cell.X = 7 - Cell.X;
+	}
 	HalfBookInstances.SetNum(NumBooks);
 	const FLinearColor Route(0.95f, 0.48f, 0.06f);
 	const FLinearColor Start(0.08f, 0.95f, 0.42f);

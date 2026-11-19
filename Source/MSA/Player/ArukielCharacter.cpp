@@ -423,6 +423,12 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 }
 
 void AArukielCharacter::Interact() {
+	if (CapturedBookClue)
+	{
+		StopInspect();
+		return;
+	}
+
 	// 책 UI가 열려 있다면 E키로 닫기
 	if (bIsBookClueOpen)
 	{
@@ -849,7 +855,7 @@ void AArukielCharacter::StartInspect(){
 			if (APlayerController* PC = Cast<APlayerController>(Controller))
 			{
 				CapturedBookClue = CreateWidget<UReversedMirrorClueView>(PC);
-				if (CapturedBookClue && CapturedBookClue->OpenCapturedBook(this, bReversal))
+				if (CapturedBookClue && CapturedBookClue->OpenCapturedBook(bReversal))
 				{
 					return;
 				}
@@ -1180,6 +1186,12 @@ void AArukielCharacter::TogglePauseMenu()
 {
 	if (!IsLocallyControlled())
 	{
+		return;
+	}
+
+	if (CapturedBookClue)
+	{
+		StopInspect();
 		return;
 	}
 

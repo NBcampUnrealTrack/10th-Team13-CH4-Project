@@ -5,7 +5,6 @@
 #include "ReversedMirrorMessagePuzzle.generated.h"
 
 class APlayerController;
-class AArukielCharacter;
 class AStaticMeshActor;
 class UTexture2D;
 
@@ -17,7 +16,7 @@ class UReversedMirrorClueView : public UUserWidget
 public:
 	explicit UReversedMirrorClueView(const FObjectInitializer& ObjectInitializer);
 	void SetContent(UUserWidget* Widget) { Content = Widget; }
-	bool OpenCapturedBook(AArukielCharacter* Character, bool bReversal);
+	bool OpenCapturedBook(bool bReversal);
 	void Close();
 
 protected:
@@ -28,11 +27,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UUserWidget> Content;
 
-	UPROPERTY() TObjectPtr<UTexture2D> DocumentCapture;
-	UPROPERTY() TObjectPtr<UTexture2D> SymbolCapture;
-	UPROPERTY() TObjectPtr<UTexture2D> DocumentInscription;
-	UPROPERTY() TObjectPtr<UTexture2D> SymbolInscription;
-	TWeakObjectPtr<AArukielCharacter> BookOwner;
+	UPROPERTY() TObjectPtr<UTexture2D> DocumentClue;
+	UPROPERTY() TObjectPtr<UTexture2D> SymbolClue;
 	bool bShowReversal = false;
 };
 

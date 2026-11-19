@@ -1,13 +1,11 @@
 #include "ReversedMirrorMessagePuzzle.h"
 
-#include "../Player/ArukielCharacter.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/BoxComponent.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
 #include "Components/ScaleBox.h"
-#include "Components/SizeBox.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextBlock.h"
 #include "Engine/StaticMesh.h"
@@ -47,17 +45,11 @@ UReversedMirrorClueView::UReversedMirrorClueView(const FObjectInitializer& Objec
 	: Super(ObjectInitializer)
 {
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Document(
-		TEXT("/Game/UI/UITexture/Remake/T_Capture_DocumentBook.T_Capture_DocumentBook"));
-	static ConstructorHelpers::FObjectFinder<UTexture2D> Symbol(
-		TEXT("/Game/UI/UITexture/Remake/T_Capture_SymbolBook.T_Capture_SymbolBook"));
-	static ConstructorHelpers::FObjectFinder<UTexture2D> DocumentHint(
 		TEXT("/Game/UI/UITexture/Remake/rhint1.rhint1"));
-	static ConstructorHelpers::FObjectFinder<UTexture2D> SymbolHint(
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Symbol(
 		TEXT("/Game/UI/UITexture/Remake/rhint2.rhint2"));
-	DocumentCapture = Document.Object;
-	SymbolCapture = Symbol.Object;
-	DocumentInscription = DocumentHint.Object;
-	SymbolInscription = SymbolHint.Object;
+	DocumentClue = Document.Object;
+	SymbolClue = Symbol.Object;
 }
 
 TSharedRef<SWidget> UReversedMirrorClueView::RebuildWidget()
@@ -66,65 +58,37 @@ TSharedRef<SWidget> UReversedMirrorClueView::RebuildWidget()
 	{
 		return Content->TakeWidget();
 	}
-	if (BookOwner.IsValid() && WidgetTree && !WidgetTree->RootWidget)
+	if (WidgetTree && !WidgetTree->RootWidget)
 	{
 		UScaleBox* Scale = WidgetTree->ConstructWidget<UScaleBox>();
-		Scale->SetStretch(EStretch::ScaleToFit);
+		Scale->SetStretch(EStretch::ScaleToFill);
+		Scale->SetClipping(EWidgetClipping::ClipToBoundsAlways);
 		WidgetTree->RootWidget = Scale;
-		USizeBox* Size = WidgetTree->ConstructWidget<USizeBox>();
-		Size->SetWidthOverride(1920.0f);
-		Size->SetHeightOverride(1080.0f);
-		Scale->AddChild(Size);
-		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>();
-		Size->AddChild(Canvas);
 
-		UImage* Background = WidgetTree->ConstructWidget<UImage>();
-		Background->SetBrushFromTexture(bShowReversal ? DocumentCapture.Get() : SymbolCapture.Get());
-		UCanvasPanelSlot* BackgroundSlot = Canvas->AddChildToCanvas(Background);
-		BackgroundSlot->SetAnchors(FAnchors(0, 0, 1, 1));
-		BackgroundSlot->SetOffsets(FMargin(0));
-
-		// Draw only the existing printed clue over the original, unadjusted screenshot.
-		const FVector2f Min = bShowReversal ? FVector2f(0.33f, 0.30f) : FVector2f(0.32f, 0.29f);
-		const FVector2f Max = bShowReversal ? FVector2f(0.68f, 0.64f) : FVector2f(0.67f, 0.61f);
-		UImage* Printing = WidgetTree->ConstructWidget<UImage>();
-		FSlateBrush Brush;
-		Brush.SetResourceObject(bShowReversal ? DocumentInscription.Get() : SymbolInscription.Get());
-		Brush.SetUVRegion(FBox2f(Min, Max));
-		Printing->SetBrush(Brush);
-		UCanvasPanelSlot* PrintSlot = Canvas->AddChildToCanvas(Printing);
-		PrintSlot->SetAnchors(FAnchors(Min.X, Min.Y, Max.X, Max.Y));
-		PrintSlot->SetOffsets(FMargin(0));
+		UImage* Book = WidgetTree->ConstructWidget<UImage>();
+		Book->SetBrushFromTexture(bShowReversal ? DocumentClue.Get() : SymbolClue.Get(), true);
+		Scale->AddChild(Book);
 	}
 	return Super::RebuildWidget();
 }
 
-bool UReversedMirrorClueView::OpenCapturedBook(AArukielCharacter* Character, bool bReversal)
+bool UReversedMirrorClueView::OpenCapturedBook(bool bReversal)
 {
-	APlayerController* PC = GetOwningPlayer();
-	if (!PC || !Character || (bReversal ? !DocumentCapture || !DocumentInscription : !SymbolCapture || !SymbolInscription))
+	if (!GetOwningPlayer() || !(bReversal ? DocumentClue : SymbolClue))
 	{
 		return false;
 	}
-	BookOwner = Character;
+
 	bShowReversal = bReversal;
-	SetIsFocusable(true);
-	if (!AddToPlayerScreen(50))
-	{
-		return false;
-	}
-	FInputModeUIOnly Input;
-	Input.SetWidgetToFocus(TakeWidget());
-	PC->SetInputMode(Input);
-	PC->SetShowMouseCursor(false);
-	return true;
+	// The passive book view leaves E and Escape with the character's input bindings.
+	SetVisibility(ESlateVisibility::HitTestInvisible);
+	return AddToPlayerScreen(50);
 }
 
 void UReversedMirrorClueView::Close()
 {
 	RemoveFromParent();
-	BookOwner.Reset();
-	if (APlayerController* PC = GetOwningPlayer())
+	if (APlayerController* PC = Content ? GetOwningPlayer() : nullptr)
 	{
 		PC->SetInputMode(FInputModeGameOnly());
 		PC->SetShowMouseCursor(false);
@@ -140,14 +104,7 @@ FReply UReversedMirrorClueView::NativeOnPreviewKeyDown(const FGeometry& Geometry
 
 	if (!Event.IsRepeat())
 	{
-		if (AArukielCharacter* Character = BookOwner.Get())
-		{
-			Character->RequestStopInspect();
-		}
-		else
-		{
-			Close();
-		}
+		Close();
 	}
 	return FReply::Handled();
 }
