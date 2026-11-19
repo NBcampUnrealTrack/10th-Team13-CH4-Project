@@ -8,6 +8,7 @@ class ALightEmitter;
 class AFinalCrystalBoard;
 class ALightReceiver;
 class APawn;
+class USoundBase;
 #if WITH_EDITOR
 class FAutoConsoleCommandWithWorldArgsAndOutputDevice;
 #endif
@@ -190,6 +191,11 @@ protected:
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Replicated, Category = "Final Puzzle")
 	bool bColorRevealed = false;
 
+	UFUNCTION(BlueprintImplementableEvent, Category = "Final Puzzle|Audio")
+	void OnLensAttachedSound(FVector SoundLocation);
+
+	UPROPERTY(EditAnywhere, Category = "Final Puzzle|Audio")
+	TObjectPtr<USoundBase> LensAttachSound;
 private:
 #if WITH_EDITOR
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ClearFinalPuzzleCommand;
@@ -229,4 +235,8 @@ private:
 
 	UFUNCTION()
 	void HandleRealityCellChanged(int32 NewCell);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastLensAttachedSound(FVector SoundLocation);
 };
+

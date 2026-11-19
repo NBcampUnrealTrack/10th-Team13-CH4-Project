@@ -185,14 +185,19 @@ bool ALightMirror::IsStand(const UPrimitiveComponent* Component) const
 
 void ALightMirror::SetMirrorAttached(bool bAttached)
 {
-  if (!HasAuthority() || bMirrorAttached == bAttached)
-  {
-    return;
-  }
+    if (!HasAuthority() || bMirrorAttached == bAttached)
+    {
+        return;
+    }
 
-  bMirrorAttached = bAttached;
-  OnRep_MirrorAttached();
-  ForceNetUpdate();
+    bMirrorAttached = bAttached;
+    OnRep_MirrorAttached();
+    ForceNetUpdate();
+
+    if (bAttached)
+    {
+        MulticastMirrorAttachedSound();
+    }
 }
 
 void ALightMirror::OnRep_MirrorAttached()
@@ -231,4 +236,12 @@ void ALightMirror::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
   Super::GetLifetimeReplicatedProps(OutLifetimeProps);
   DOREPLIFETIME(ALightMirror, bMirrorAttached);
   DOREPLIFETIME(ALightMirror, RotationAngles);
+}
+
+void ALightMirror::MulticastMirrorAttachedSound_Implementation()
+{
+    if (GetNetMode() != NM_DedicatedServer)
+    {
+        OnMirrorAttachedSound();
+    }
 }

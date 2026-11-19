@@ -18,6 +18,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
+#include "Kismet/GameplayStatics.h"
 
 #if WITH_EDITOR
 #include "Engine/World.h"
@@ -614,6 +615,8 @@ bool AFinalPuzzleController::TryUseLensSlot(
 			return false;
 		}
 
+	
+
 		return true;
 	}
 
@@ -658,6 +661,11 @@ bool AFinalPuzzleController::TryUseLensSlot(
 		return false;
 	}
 
+	if (IsValid(LensEmitter))
+	{
+		MulticastLensAttachedSound(LensEmitter->GetActorLocation());
+	}
+
 	return true;
 }
 
@@ -684,4 +692,18 @@ void AFinalPuzzleController::UpdateLinkedLight()
 		State->GetPlayerWorld() == EPlayerWorld::Mirror && !IsPuzzleSolved();
 	if (SourceEmitter) SourceEmitter->SetFinalBeamEnabled(bLinkedLightPowered);
 	if (LensEmitter) LensEmitter->SetFinalBeamEnabled(bLinkedLightPowered);
+}
+
+void AFinalPuzzleController::MulticastLensAttachedSound_Implementation(
+	FVector SoundLocation)
+{
+	if (GetNetMode() != NM_DedicatedServer && LensAttachSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(
+			this,
+			LensAttachSound.Get(),
+			SoundLocation,
+			0.4f
+		);
+	}
 }
