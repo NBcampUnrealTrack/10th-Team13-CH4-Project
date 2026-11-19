@@ -99,6 +99,14 @@ public:
 	// 서버에서 확인된 퍼즐 완료 보상을 인벤토리에 지급
 	bool GrantPuzzleReward(FName ItemID);
 
+	// 퍼즐 보상으로 거울을 획득했을 때 UI 알림
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Inventory")
+	void OnMirrorRewardAcquired();
+
+	// 서버에서 거울 보상 획득 알림을 클라이언트로 전달
+	UFUNCTION(Client, Reliable)
+	void ClientNotifyMirrorRewardAcquired();
+
 	UFUNCTION(BlueprintCallable, Category = "Bookshelf Puzzle")
 	void SubmitBookshelfInput(
 		AArrowBookshelfPuzzle* Puzzle,
