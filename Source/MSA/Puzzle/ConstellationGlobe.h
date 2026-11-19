@@ -51,6 +51,10 @@ public:
 	// 조작하는 플레이어 화면의 관측 연출 처리
 	void SetObservationActive(bool bActive);
 
+	FName GetAlignedTracePattern() const;
+	FVector GetAlignedGridWorldPosition(int32 Node) const;
+	void UnlockReward();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -162,6 +166,7 @@ private:
   friend class UConstellationGlobeVFXComponent;
   //문양 데이터에서 실제 별의 월드 위치를 계산
   FVector GetStarWorldPosition(int32 StarIndex) const;
+  FVector GetStarWorldPositionForOffset(const FVector& Star) const;
 
   //개발용 별, 연결선
   void DrawConstellationDebug() const;
@@ -180,6 +185,12 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_IsSolved)
 	bool bIsSolved = false;
+
+    UPROPERTY(ReplicatedUsing = OnRep_RewardUnlocked)
+    bool bRewardUnlocked = false;
+
+    UFUNCTION()
+    void OnRep_RewardUnlocked();
 
 	//기존 별 배치에 적용
 	void SelectPattern();

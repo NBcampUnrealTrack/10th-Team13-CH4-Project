@@ -3,7 +3,9 @@
 #include "Engine/Texture2D.h"
 #include "LightEmitter.h"
 
+#include "Components/DecalComponent.h"
 #include "Components/SceneComponent.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Net/UnrealNetwork.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
@@ -26,6 +28,19 @@ ALightReceiver::ALightReceiver()
   ReceiverMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
   ReceiverMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
   ReceiverMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+
+  static const ConstructorHelpers::FObjectFinder<UTexture2D> Swan(
+      TEXT("/Game/MainLevel/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Swan"));
+  static const ConstructorHelpers::FObjectFinder<UTexture2D> Whale(
+      TEXT("/Game/MainLevel/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Whale"));
+  static const ConstructorHelpers::FObjectFinder<UTexture2D> Fox(
+      TEXT("/Game/MainLevel/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Fox"));
+  static const ConstructorHelpers::FObjectFinder<UTexture2D> Crown(
+      TEXT("/Game/MainLevel/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Crown"));
+  ProjectionTextures = {
+      { TEXT("Swan"), Swan.Object }, { TEXT("Whale"), Whale.Object },
+      { TEXT("Fox"), Fox.Object }, { TEXT("Crown"), Crown.Object }
+  };
 }
 
 void ALightReceiver::BeginPlay()
@@ -110,40 +125,50 @@ void ALightReceiver::RefreshTutorialPattern()
     }
 
     const FName Pattern = TutorialEmitter->GetTutorialPattern();
-    FString Asset;
-    if (Pattern == TEXT("Swan")) Asset = TEXT("01_Swan");
-    else if (Pattern == TEXT("Whale")) Asset = TEXT("02_Whale");
-    else if (Pattern == TEXT("Fox")) Asset = TEXT("03_Fox");
-    else if (Pattern == TEXT("Crown")) Asset = TEXT("04_Crown");
-    else return;
-
-    UTexture2D* Texture = LoadObject<UTexture2D>(nullptr,
-        *FString::Printf(TEXT("/Game/NewFolder1/%s.%s"), *Asset, *Asset));
+    UTexture2D* Texture = ProjectionTextures.FindRef(Pattern);
     if (!Texture)
     {
         return;
     }
 
+    static const FName ProjectionPattern(TEXT("ProjectionPattern"));
+    if (UDecalComponent* Decal = MirrorHintActor->FindComponentByClass<UDecalComponent>())
+    {
+        if (!ProjectedDecal)
+        {
+            ProjectedDecal = Decal->CreateDynamicMaterialInstance();
+        }
+        if (ProjectedDecal)
+        {
+            ProjectedDecal->SetTextureParameterValue(ProjectionPattern, Texture);
+        }
+        return;
+    }
+
+    // Older tutorial maps display the hint on a mesh instead of a decal.
     TArray<UStaticMeshComponent*> Meshes;
     MirrorHintActor->GetComponents(Meshes);
     for (UStaticMeshComponent* Mesh : Meshes)
     {
         for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
         {
-            UMaterialInstanceDynamic* Material = Mesh->CreateAndSetMaterialInstanceDynamic(Slot);
-            if (!Material) continue;
+            UMaterialInstanceDynamic* Material = Mesh->CreateDynamicMaterialInstance(Slot);
+            if (!Material)
+            {
+                continue;
+            }
+
             TArray<FMaterialParameterInfo> Parameters;
-            TArray<FGuid> Ids;
-            Material->GetAllTextureParameterInfo(Parameters, Ids);
+            TArray<FGuid> ParameterIds;
+            Material->GetAllTextureParameterInfo(Parameters, ParameterIds);
             if (Parameters.IsEmpty())
             {
                 UMaterialInterface* HintMaterial = LoadObject<UMaterialInterface>(nullptr,
                     TEXT("/Engine/EngineMaterials/Widget3DPassThrough_Masked.Widget3DPassThrough_Masked"));
-                if (HintMaterial)
+                Material = Mesh->CreateDynamicMaterialInstance(Slot, HintMaterial);
+                if (Material)
                 {
-                    Material = UMaterialInstanceDynamic::Create(HintMaterial, Mesh);
                     Material->SetTextureParameterValue(TEXT("SlateUI"), Texture);
-                    Mesh->SetMaterial(Slot, Material);
                 }
             }
             for (const FMaterialParameterInfo& Parameter : Parameters)

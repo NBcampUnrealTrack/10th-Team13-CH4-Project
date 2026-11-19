@@ -5,6 +5,7 @@
 #include "MagicPatternBoard.generated.h"
 
 class UBoxComponent;
+class AConstellationGlobe;
 
 UCLASS()
 class MSA_API AMagicPatternBoard : public AActor
@@ -16,6 +17,9 @@ public:
 
 	//수정 구슬 클리어시 작동
 	void Unlock();
+	void UnlockFromGlobe(FName Pattern, AConstellationGlobe* Globe);
+	int32 GetGridSize() const;
+	bool HasGlobePattern() const;
 
 	bool CanInteract() const;
 	bool GetPatternEndpoints(int32& OutStart, int32& OutEnd) const;
@@ -41,8 +45,14 @@ protected:
 	void OnPatternSolved();
 
 	
-public:	
-	UPROPERTY(Replicated)
+private:
+    UPROPERTY(Replicated)
+    FName TracePattern = NAME_None;
+
+    TWeakObjectPtr<AConstellationGlobe> RewardGlobe;
+
+public:
+    UPROPERTY(Replicated)
 	bool bIsUnlocked = false;
 
 	UPROPERTY(Replicated)

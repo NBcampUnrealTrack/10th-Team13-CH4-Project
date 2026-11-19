@@ -247,9 +247,28 @@ void AArukielCharacter::Tick(float DeltaTime)
 		CloseChessBoardView();
 	}
 
-	if (bIsControllingGlobe && !ControlledGlobe.IsValid())
+	if (bIsControllingGlobe)
 	{
-		StopGlobeControl();
+		if (AConstellationGlobe* Globe = ControlledGlobe.Get())
+		{
+			if (!GlobeClueWidget && !Globe->GetAlignedTracePattern().IsNone())
+			{
+				if (APlayerController* PC = Cast<APlayerController>(GetController()))
+				{
+					if (UMagicPatternWidget* Clue = CreateWidget<UMagicPatternWidget>(PC))
+					{
+						if (Clue->OpenClue(Globe))
+						{
+							GlobeClueWidget = Clue;
+						}
+					}
+				}
+			}
+		}
+		else
+		{
+			StopGlobeControl();
+		}
 	}
 
 	if (bIsLightMagicActive){
@@ -1027,6 +1046,12 @@ void AArukielCharacter::StopGlobeControl()
 		);
 	}
 
+	if (GlobeClueWidget)
+	{
+		GlobeClueWidget->RemoveFromParent();
+		GlobeClueWidget = nullptr;
+	}
+
 	ControlledGlobe.Reset();
 	PreviousGlobeViewTarget.Reset();
 	LastSentGlobeRotationInput = FVector2D::ZeroVector;
@@ -1659,7 +1684,7 @@ void AArukielCharacter::ServerSubmitMagicPattern_Implementation(
 		MSAState->GetPlayerWorld() != EPlayerWorld::Mirror ||
 		!Board->CanInteract() ||
 		EnteredNodes.Num() < 2 ||
-		EnteredNodes.Num() > 16)
+		EnteredNodes.Num() > FMath::Square(Board->GetGridSize()))
 	{
 		ClientReceiveMagicPatternResult(Board, false);
 		return;
@@ -1679,7 +1704,7 @@ void AArukielCharacter::ServerSubmitMagicPattern_Implementation(
 	}
 
 	const bool bSuccess = Board->SubmitPattern(EnteredNodes);
-	if (bSuccess && !GrantPuzzleReward(FName(TEXT("Mirror"))))
+	if (bSuccess && !Board->HasGlobePattern() && !GrantPuzzleReward(FName(TEXT("Mirror"))))
 	{
 		const TSubclassOf<APickupItem> RewardClass = LoadClass<APickupItem>(
 			nullptr, TEXT("/Game/Player/BP_PickupItem_Mirror.BP_PickupItem_Mirror_C"));

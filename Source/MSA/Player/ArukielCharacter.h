@@ -456,6 +456,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMagicPatternWidget> MagicPatternWidget;
 
+    UPROPERTY(Transient)
+    TObjectPtr<UMagicPatternWidget> GlobeClueWidget;
+
 	//사용할 디자인 클래스를 지정
 	UPROPERTY(EditDefaultsOnly, Category = "Magic Pattern")
 	TSubclassOf<UMagicPatternWidget> MagicPatternWidgetClass;

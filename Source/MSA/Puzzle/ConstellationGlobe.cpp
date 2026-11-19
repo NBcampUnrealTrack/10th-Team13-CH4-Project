@@ -1,4 +1,5 @@
 #include "ConstellationGlobe.h"
+#include "ConstellationTrace.h"
 #include "LightEmitter.h"
 #include "ConstellationGlobeVFXComponent.h"
 #include "PuzzleRewardDrawer.h"
@@ -12,6 +13,18 @@
 #include "MagicPatternBoard.h"
 #include "ConstellationChessBoard.h"
 #include "EngineUtils.h"
+
+namespace
+{
+    FVector GridStarOffset(int32 Node, double Depth)
+    {
+        constexpr double CellSpacing = 13.0;
+        constexpr int32 Middle = ConstellationTrace::GridSize / 2;
+        const int32 Row = Node / ConstellationTrace::GridSize;
+        const int32 Column = Node % ConstellationTrace::GridSize;
+        return FVector(Depth, (Column - Middle) * CellSpacing, (Middle - Row) * CellSpacing);
+    }
+}
 
 AConstellationGlobe::AConstellationGlobe()
 {
@@ -137,14 +150,19 @@ void AConstellationGlobe::BeginPlay()
 
 FVector AConstellationGlobe::GetStarWorldPosition(int32 StarIndex) const
 {
+  return StarLayout.IsValidIndex(StarIndex)
+    ? GetStarWorldPositionForOffset(StarLayout[StarIndex])
+    : RotationPivot->GetComponentLocation();
+}
+
+FVector AConstellationGlobe::GetAlignedGridWorldPosition(int32 Node) const
+{
+  return GetStarWorldPositionForOffset(GridStarOffset(Node, 0.0));
+}
+
+FVector AConstellationGlobe::GetStarWorldPositionForOffset(const FVector& Star) const
+{
   const FVector PivotLocation = RotationPivot->GetComponentLocation();
-
-  if (!StarLayout.IsValidIndex(StarIndex))
-  {
-    return PivotLocation;
-  }
-
-  const FVector& Star = StarLayout[StarIndex];
   const FQuat CameraRotation = ObservationCamera->GetComponentQuat();
 
   //카메라 좌표계에서 X는 앞, Y는 오른쪽, Z는 위
@@ -245,7 +263,7 @@ void AConstellationGlobe::SelectPattern()
   for (int32 Candidate = 0; Candidate < Patterns.Num(); ++Candidate)
   {
     const FName Id = Patterns[Candidate].PatternId;
-    if (Id == TEXT("Swan") || Id == TEXT("Crown") || Id == TEXT("Whale") || Id == TEXT("Fox"))
+    if (!ConstellationTrace::GetRoute(Id).IsEmpty())
     {
       RandomCandidates.Add(Candidate);
     }
@@ -270,6 +288,21 @@ void AConstellationGlobe::SelectPattern()
 
   //별자리의 가로/세로 폭을 기존의 65%로 줄이기
   constexpr float PatternScale = 0.65f;
+
+  const TConstArrayView<int32> Route = ConstellationTrace::GetRoute(SelectedPatternId);
+  if (IsValid(LinkedPatternBoard) && !Route.IsEmpty())
+  {
+    for (int32 StarIndex = 0; StarIndex < Route.Num(); ++StarIndex)
+    {
+      const double Depth = (-40.0 + (StarIndex % 5) * 20.0) * PatternScale;
+      StarLayout.Add(GridStarOffset(Route[StarIndex], Depth));
+      if (StarIndex > 0)
+      {
+        ActiveEdges.Emplace(StarIndex - 1, StarIndex);
+      }
+    }
+    return;
+  }
 
   for (int32 StarIndex = 0; StarIndex < Pattern.Points.Num(); ++StarIndex)
   {
@@ -375,27 +408,25 @@ void AConstellationGlobe::UpdateAlignment(float DeltaTime)
 
     // 정답으로 보정하고 회전을 잠근 뒤 성공 처리
     bIsSolved = true;
-    if (IsValid(RewardDrawer))
+    RotationInput = FVector2D::ZeroVector;
+
+    if (!GetAlignedTracePattern().IsNone())
     {
-        RewardDrawer->OpenReward();
+        // Settle into the aligned pose so the 3D stars and projected hint share the same points.
+        CurrentRotation = FRotator::ZeroRotator;
+        OnRep_CurrentRotation();
+        LinkedPatternBoard->UnlockFromGlobe(SelectedPatternId, this);
     }
     else
     {
-        OpenSolvedDrawer();
+        if (IsValid(LinkedPatternBoard))
+        {
+            LinkedPatternBoard->Unlock();
+        }
+        UnlockReward();
     }
     ForceNetUpdate();
-    RotationInput = FVector2D::ZeroVector;
 
-    // SunLens 자동 지급 제거
-    // 아이템은 BP_PickupItem을 통해 E키로 획득
-
-    // 기존 마법 문양판 해금 기능 유지
-    if (IsValid(LinkedPatternBoard))
-    {
-        LinkedPatternBoard->Unlock();
-    }
-
-    // 기존 체스판 경로 활성화 기능 유지
     for (TActorIterator<AConstellationChessBoard> It(GetWorld()); It; ++It)
     {
         if (It->GetBoardWorld() == EPlayerWorld::Reality)
@@ -499,6 +530,7 @@ void AConstellationGlobe::GetLifetimeReplicatedProps(
     DOREPLIFETIME(AConstellationGlobe, ActiveEdges);
     DOREPLIFETIME(AConstellationGlobe, CurrentRotation);
     DOREPLIFETIME(AConstellationGlobe, bIsSolved);
+    DOREPLIFETIME(AConstellationGlobe, bRewardUnlocked);
     DOREPLIFETIME(AConstellationGlobe, bIsRotating);
 }
 
@@ -513,16 +545,42 @@ void AConstellationGlobe::OnRep_CurrentRotation()
 void AConstellationGlobe::OpenSolvedDrawer()
 {
     //서버와 각 클라이언트에서 해결 상태에 따라 한 번만 열기
-    if (bIsSolved && !IsValid(RewardDrawer) && !bSolvedDrawerOpened && IsValid(SolvedDrawer))
+    if (bRewardUnlocked && !IsValid(RewardDrawer) && !bSolvedDrawerOpened && IsValid(SolvedDrawer))
     {
         SolvedDrawer->AddActorWorldOffset(SolvedDrawerOpenOffset);
         bSolvedDrawerOpened = true;
     }
 }
 
-void AConstellationGlobe::OnRep_IsSolved()
+FName AConstellationGlobe::GetAlignedTracePattern() const
+{
+    return bIsSolved && IsValid(LinkedPatternBoard) && !ConstellationTrace::GetRoute(SelectedPatternId).IsEmpty()
+        ? SelectedPatternId : NAME_None;
+}
+
+void AConstellationGlobe::UnlockReward()
+{
+    if (!HasAuthority() || !bIsSolved || bRewardUnlocked)
+    {
+        return;
+    }
+
+    bRewardUnlocked = true;
+    if (IsValid(RewardDrawer))
+    {
+        RewardDrawer->OpenReward();
+    }
+    OnRep_RewardUnlocked();
+    ForceNetUpdate();
+}
+
+void AConstellationGlobe::OnRep_RewardUnlocked()
 {
     OpenSolvedDrawer();
+}
+
+void AConstellationGlobe::OnRep_IsSolved()
+{
     if (bIsSolved)
     {
         OnConstellationSolved(SelectedPatternId);

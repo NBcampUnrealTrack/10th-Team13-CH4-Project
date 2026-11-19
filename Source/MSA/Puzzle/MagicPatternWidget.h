@@ -5,6 +5,7 @@
 #include "MagicPatternWidget.generated.h"
 
 class AMagicPatternBoard;
+class AConstellationGlobe;
 
 UCLASS()
 class MSA_API UMagicPatternWidget : public UUserWidget
@@ -14,6 +15,7 @@ class MSA_API UMagicPatternWidget : public UUserWidget
 
 public:
 	bool OpenBoard(AMagicPatternBoard* Board);
+	bool OpenClue(AConstellationGlobe* Globe);
 
 	void CloseBoard();
 
@@ -55,6 +57,9 @@ protected:
 
 private:
   TWeakObjectPtr<AMagicPatternBoard> TargetBoard;
+  TWeakObjectPtr<AConstellationGlobe> ClueGlobe;
+
+  int32 GetGridSize() const;
 
   //왼쪽 위부터 0 ~ 15
   TArray<int32> EnteredNodes;

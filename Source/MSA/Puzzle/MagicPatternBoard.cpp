@@ -1,4 +1,6 @@
 #include "MagicPatternBoard.h"
+#include "ConstellationGlobe.h"
+#include "ConstellationTrace.h"
 #include "Net/UnrealNetwork.h"
 #include "Components/BoxComponent.h"
 
@@ -28,6 +30,29 @@ void AMagicPatternBoard::Unlock()
     bIsUnlocked = true;
 }
 
+void AMagicPatternBoard::UnlockFromGlobe(FName Pattern, AConstellationGlobe* Globe)
+{
+    if (!HasAuthority())
+    {
+        return;
+    }
+
+    RewardGlobe = Globe;
+    TracePattern = ConstellationTrace::GetRoute(Pattern).IsEmpty() ? NAME_None : Pattern;
+    Unlock();
+    ForceNetUpdate();
+}
+
+int32 AMagicPatternBoard::GetGridSize() const
+{
+    return HasGlobePattern() ? ConstellationTrace::GridSize : 4;
+}
+
+bool AMagicPatternBoard::HasGlobePattern() const
+{
+    return !TracePattern.IsNone();
+}
+
 bool AMagicPatternBoard::CanInteract() const
 {
   //성공 하기전까지 여러번 시도가능
@@ -36,6 +61,14 @@ bool AMagicPatternBoard::CanInteract() const
 
 bool AMagicPatternBoard::GetPatternEndpoints(int32& OutStart, int32& OutEnd) const
 {
+    const TConstArrayView<int32> Route = ConstellationTrace::GetRoute(TracePattern);
+    if (!Route.IsEmpty())
+    {
+        OutStart = ConstellationTrace::MirrorNode(Route[0]);
+        OutEnd = ConstellationTrace::MirrorNode(Route.Last());
+        return true;
+    }
+
     if (AnswerNodes.Num() < 2)
     {
         return false;
@@ -53,29 +86,32 @@ bool AMagicPatternBoard::SubmitPattern(const TArray<int32>& EnteredNodes)
         return false;
   }
 
-  if (!CanInteract() || AnswerNodes.Num() < 2 || EnteredNodes.Num() != AnswerNodes.Num())
-  {
-    return false;
-  }
-
-  TSet<int32> VisitedNodes;
-  for (const int32 Node : EnteredNodes)
-  {
-    if (Node < 0 || Node >= 16 || VisitedNodes.Contains(Node))
+    const TConstArrayView<int32> Route = ConstellationTrace::GetRoute(TracePattern);
+    const bool bMirrorRoute = !Route.IsEmpty();
+    const TConstArrayView<int32> Answer = bMirrorRoute ? Route : TConstArrayView<int32>(AnswerNodes.GetData(), AnswerNodes.Num());
+    if (!CanInteract() || Answer.Num() < 2 || EnteredNodes.Num() != Answer.Num())
     {
-      return false;
+        return false;
     }
 
-    VisitedNodes.Add(Node);
-  }
+    const int32 GridSize = GetGridSize();
+    TSet<int32> VisitedNodes;
+    for (int32 Index = 0; Index < Answer.Num(); ++Index)
+    {
+        const int32 Node = EnteredNodes[Index];
+        const int32 Expected = bMirrorRoute ? ConstellationTrace::MirrorNode(Answer[Index]) : Answer[Index];
+        if (Node < 0 || Node >= GridSize * GridSize || Node != Expected || VisitedNodes.Contains(Node))
+        {
+            return false;
+        }
+        VisitedNodes.Add(Node);
+    }
 
-  //시작점부터 끝 순서가 같으면 성공
-  if (EnteredNodes != AnswerNodes)
-  {
-    return false;
-  }
-
-  bIsSolved = true;
+    bIsSolved = true;
+    if (AConstellationGlobe* Globe = RewardGlobe.Get())
+    {
+        Globe->UnlockReward();
+    }
   OnPatternSolved();
   return true;
 }
@@ -86,6 +122,7 @@ void AMagicPatternBoard::GetLifetimeReplicatedProps(
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
+    DOREPLIFETIME(AMagicPatternBoard, TracePattern);
     DOREPLIFETIME(AMagicPatternBoard, bIsUnlocked);
     DOREPLIFETIME(AMagicPatternBoard, bIsSolved);
 }

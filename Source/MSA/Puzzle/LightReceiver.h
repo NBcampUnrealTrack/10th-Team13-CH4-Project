@@ -7,6 +7,8 @@
 class USceneComponent;
 class UStaticMeshComponent;
 class ALightEmitter;
+class UMaterialInstanceDynamic;
+class UTexture2D;
 
 UCLASS()
 class MSA_API ALightReceiver : public AActor
@@ -54,6 +56,13 @@ protected:
   UFUNCTION(BlueprintImplementableEvent, Category = "Receiver",
     meta = (DisplayName = "On Activation Changed"))
   void OnActivationChanged(bool bNewActive);
+
+private:
+  UPROPERTY()
+  TMap<FName, TObjectPtr<UTexture2D>> ProjectionTextures;
+
+  UPROPERTY(Transient)
+  TObjectPtr<UMaterialInstanceDynamic> ProjectedDecal;
 
 public:
   TSet<TWeakObjectPtr<AActor>> LightSources;
