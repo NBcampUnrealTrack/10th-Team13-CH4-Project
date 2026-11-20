@@ -38,7 +38,7 @@ namespace
 	const FName MirrorLampTag(TEXT("ArukielLamp.Mirror"));
 	bool IsMainWorld(const UWorld* World)
 	{
-		return World && UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) == TEXT("/Game/MainLevel/Maps/MainLevel");
+		return World && UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) == TEXT("/Game/Maps/L_MainLevel");
 	}
 }
 
@@ -772,7 +772,7 @@ void AIntroSequenceDirector::OnSequenceFinished()
 		}
 	}
 	bTravelStarted = true;
-	if (!GetWorld()->ServerTravel(TEXT("/Game/MainLevel/Maps/MainLevel?PlaySpawnTour=1")))
+	if (!GetWorld()->ServerTravel(TEXT("/Game/Maps/L_MainLevel?PlaySpawnTour=1")))
 	{
 		FailIntro();
 	}

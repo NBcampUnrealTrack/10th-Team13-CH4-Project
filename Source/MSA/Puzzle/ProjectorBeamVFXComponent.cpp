@@ -25,7 +25,7 @@ UProjectorBeamVFXComponent::UProjectorBeamVFXComponent()
 
 	static const ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	static const ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(
-		TEXT("/Game/Puzzle/VFX/M_ProjectorBeam.M_ProjectorBeam"));
+		TEXT("/Game/Materials/Puzzle/Projector/M_ProjectorBeam.M_ProjectorBeam"));
 	BeamPlaneMesh = Plane.Object;
 	BeamMaterial = Material.Object;
 }

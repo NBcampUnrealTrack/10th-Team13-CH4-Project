@@ -45,9 +45,9 @@ UReversedMirrorClueView::UReversedMirrorClueView(const FObjectInitializer& Objec
 	: Super(ObjectInitializer)
 {
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Document(
-		TEXT("/Game/UI/UITexture/Remake/T_Lectern_Rug_BOOK.T_Lectern_Rug_BOOK"));
+		TEXT("/Game/Textures/UI/Remake/T_Lectern_Rug_BOOK.T_Lectern_Rug_BOOK"));
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Symbol(
-		TEXT("/Game/UI/UITexture/Remake/T_Lectern_Wood_STAR.T_Lectern_Wood_STAR"));
+		TEXT("/Game/Textures/UI/Remake/T_Lectern_Wood_STAR.T_Lectern_Wood_STAR"));
 	DocumentClue = Document.Object;
 	SymbolClue = Symbol.Object;
 }
@@ -113,7 +113,7 @@ AReversedMirrorMessagePuzzle::AReversedMirrorMessagePuzzle()
 {
 	CorrectAnswer = TEXT("BOOK");
 	static ConstructorHelpers::FObjectFinder<UTexture2D> PuzzleHint(
-		TEXT("/Game/UI/UITexture/Hint/WBP_Puzzle5.WBP_Puzzle5"));
+		TEXT("/Game/Textures/UI/Hint/T_Puzzle5.T_Puzzle5"));
 	ClueTexture = PuzzleHint.Object;
 }
 

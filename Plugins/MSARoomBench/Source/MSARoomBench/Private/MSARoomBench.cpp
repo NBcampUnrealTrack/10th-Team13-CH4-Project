@@ -45,9 +45,9 @@ namespace
     const FVector FinalMirrorCameraLocation(6400.0, -4290.0, 150.0);
     const FRotator FinalMirrorCameraRotation(0.0, -90.0, 0.0);
     constexpr float FinalMirrorCameraFov = 82.f;
-    const TCHAR* MainMap = TEXT("/Game/MainLevel/Maps/MainLevel");
-    const TCHAR* RealityDecor = TEXT("/Game/MainLevel/Maps/MainLevel_Decor_Reality");
-    const TCHAR* MirrorDecor = TEXT("/Game/MainLevel/Maps/MainLevel_Decor_Mirror");
+    const TCHAR* MainMap = TEXT("/Game/Maps/L_MainLevel");
+    const TCHAR* RealityDecor = TEXT("/Game/Maps/L_MainLevel_Decor_Reality");
+    const TCHAR* MirrorDecor = TEXT("/Game/Maps/L_MainLevel_Decor_Mirror");
     constexpr const TCHAR* GIGroup = TEXT("sg.GlobalIlluminationQuality");
     constexpr const TCHAR* ShadowGroup = TEXT("sg.ShadowQuality");
     const FName RoomLampTag(TEXT("ArukielRoomLamp"));

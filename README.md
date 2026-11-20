@@ -89,7 +89,7 @@ M4에서는 거울세계 영사기의 빛을 지정된 세 거울에 순서대�
 4. `Development Editor / Win64` 구성으로 `MSAEditor`를 빌드합니다.
 5. `MSA.uproject`를 열고 로비에서 게임을 시작합니다.
 
-기본 시작 맵은 `Content/TestLevelFinal/L_Lobby.umap`입니다. 메인 플레이 맵은 `Content/MainLevel/Maps/MainLevel.umap`입니다.
+기본 시작 맵은 `Content/Maps/L_Lobby.umap`입니다. 메인 플레이 맵은 `Content/Maps/L_MainLevel.umap`입니다.
 
 ## 멀티플레이 테스트
 

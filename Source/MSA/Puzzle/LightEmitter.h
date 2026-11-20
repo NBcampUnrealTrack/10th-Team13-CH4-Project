@@ -178,7 +178,8 @@ private:
 	// 두 세계의 영사기가 있는 레벨에서 상대 영사기를 찾습니다.
 	ALightEmitter* FindPairedEmitter() const;
 	TWeakObjectPtr<ALightEmitter> PairedEmitter;
-	bool bReversePairedYaw = false;
+	// Opposite yaw is the default for the reality and mirror emitters. Final mode can override it.
+	bool bReversePairedYaw = true;
 	TWeakObjectPtr<AFinalPuzzleController> SharedLensPuzzle;
 
 	//BP에 배치된 렌즈 메시 세 개를 슬롯으로 사용

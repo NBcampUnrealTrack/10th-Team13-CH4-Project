@@ -37,7 +37,7 @@ void AFinalPuzzleController::ClearFinalPuzzleForPIE(const TArray<FString>&, UWor
 {
 	if (!World || World->WorldType != EWorldType::PIE || World->bIsTearingDown || !World->HasBegunPlay() ||
 		World->GetNetMode() == NM_Client ||
-		UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) != TEXT("/Game/MainLevel/Maps/MainLevel"))
+		UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) != TEXT("/Game/Maps/L_MainLevel"))
 	{
 		Output.Log(TEXT("Arukiel.ClearFinalPuzzle: Run this command from the host window after entering MainLevel in PIE."));
 		return;

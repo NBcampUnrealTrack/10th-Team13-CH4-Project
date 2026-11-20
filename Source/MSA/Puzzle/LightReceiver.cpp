@@ -30,13 +30,13 @@ ALightReceiver::ALightReceiver()
   ReceiverMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
   static const ConstructorHelpers::FObjectFinder<UTexture2D> Swan(
-      TEXT("/Game/MainLevel/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Swan"));
+      TEXT("/Game/Textures/Puzzle/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Swan"));
   static const ConstructorHelpers::FObjectFinder<UTexture2D> Whale(
-      TEXT("/Game/MainLevel/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Whale"));
+      TEXT("/Game/Textures/Puzzle/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Whale"));
   static const ConstructorHelpers::FObjectFinder<UTexture2D> Fox(
-      TEXT("/Game/MainLevel/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Fox"));
+      TEXT("/Game/Textures/Puzzle/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Fox"));
   static const ConstructorHelpers::FObjectFinder<UTexture2D> Crown(
-      TEXT("/Game/MainLevel/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Crown"));
+      TEXT("/Game/Textures/Puzzle/Shared/Puzzles/MainPuzzle1And4/TutorialProjection/T_M1_Projection_Crown"));
   ProjectionTextures = {
       { TEXT("Swan"), Swan.Object }, { TEXT("Whale"), Whale.Object },
       { TEXT("Fox"), Fox.Object }, { TEXT("Crown"), Crown.Object }

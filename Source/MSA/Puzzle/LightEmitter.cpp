@@ -55,9 +55,9 @@ namespace
 
 	//맵 인스턴스에서 메시가 비어 있어도 슬롯에 맞는 기존 렌즈를 표시
 	const TCHAR* const DefaultLensMeshPaths[LensSlotCount] = {
-		TEXT("/Game/MainLevel/Shared/Items/StaticMeshes/SM_LensStar.SM_LensStar"),
-		TEXT("/Game/MainLevel/Shared/Items/StaticMeshes/SM_LensMoon.SM_LensMoon"),
-		TEXT("/Game/MainLevel/Shared/Items/StaticMeshes/SM_LensSun.SM_LensSun"),
+		TEXT("/Game/StaticMeshes/Puzzle/Shared/Items/SM_LensStar.SM_LensStar"),
+		TEXT("/Game/StaticMeshes/Puzzle/Shared/Items/SM_LensMoon.SM_LensMoon"),
+		TEXT("/Game/StaticMeshes/Puzzle/Shared/Items/SM_LensSun.SM_LensSun"),
 	};
 }
 
@@ -663,7 +663,7 @@ void ALightEmitter::UpdateAim(float DeltaTime)
 
 	OnRep_CurrentYaw();
 
-	// 각 영사기는 레벨에 놓인 기본 방향을 기준으로 같은 조준 각도를 적용합니다.
+	// 짝 영사기는 기본 방향에서 반대쪽으로 돌고, 최종 퍼즐은 보드 방향을 따릅니다.
 	if (ALightEmitter* OtherEmitter = PairedEmitter.Get())
 	{
 		OtherEmitter->CurrentYaw = bReversePairedYaw ? -CurrentYaw : CurrentYaw;

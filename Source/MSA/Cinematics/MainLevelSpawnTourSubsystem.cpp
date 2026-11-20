@@ -206,7 +206,7 @@ bool UMainLevelSpawnTourSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
     const UWorld* World = Cast<UWorld>(Outer);
     return World && Super::ShouldCreateSubsystem(Outer)
-        && UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) == TEXT("/Game/MainLevel/Maps/MainLevel");
+        && UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) == TEXT("/Game/Maps/L_MainLevel");
 }
 
 TStatId UMainLevelSpawnTourSubsystem::GetStatId() const
@@ -407,8 +407,8 @@ void UMainLevelSpawnTourSubsystem::ReleaseIntroInput(APlayerController& Controll
 
 bool UMainLevelSpawnTourSubsystem::IsRoleDecorReady(bool bMirror) const
 {
-    const TCHAR* Package = bMirror ? TEXT("/Game/MainLevel/Maps/MainLevel_Decor_Mirror")
-        : TEXT("/Game/MainLevel/Maps/MainLevel_Decor_Reality");
+    const TCHAR* Package = bMirror ? TEXT("/Game/Maps/L_MainLevel_Decor_Mirror")
+        : TEXT("/Game/Maps/L_MainLevel_Decor_Reality");
     for (const ULevelStreaming* Level : GetWorldRef().GetStreamingLevels())
     {
         if (Level && Level->bClientOnlyVisible && Level->IsLevelLoaded() && Level->IsLevelVisible() &&

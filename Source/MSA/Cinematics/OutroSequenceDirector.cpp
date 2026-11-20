@@ -33,9 +33,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogOutro, Log, All);
 
 namespace
 {
-	const TCHAR* MainLevelPackage = TEXT("/Game/MainLevel/Maps/MainLevel");
-	const TCHAR* RealityDecorPackage = TEXT("/Game/MainLevel/Maps/MainLevel_Decor_Reality");
-	const TCHAR* MirrorDecorPackage = TEXT("/Game/MainLevel/Maps/MainLevel_Decor_Mirror");
+	const TCHAR* MainLevelPackage = TEXT("/Game/Maps/L_MainLevel");
+	const TCHAR* RealityDecorPackage = TEXT("/Game/Maps/L_MainLevel_Decor_Reality");
+	const TCHAR* MirrorDecorPackage = TEXT("/Game/Maps/L_MainLevel_Decor_Mirror");
 	const FName RealityLightTag(TEXT("ArukielLamp.Reality"));
 	const FName MirrorLightTag(TEXT("ArukielLamp.Mirror"));
 	const FName RoomLampTag(TEXT("ArukielRoomLamp"));

@@ -36,7 +36,7 @@ UBookshelfInputWidget::UBookshelfInputWidget(const FObjectInitializer& ObjectIni
 	: Super(ObjectInitializer)
 {
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Capture(
-		TEXT("/Game/UI/UITexture/Remake/T_Capture_BookshelfButtons.T_Capture_BookshelfButtons"));
+		TEXT("/Game/Textures/UI/Remake/T_Capture_BookshelfButtons.T_Capture_BookshelfButtons"));
 	Background = Capture.Object;
 }
 

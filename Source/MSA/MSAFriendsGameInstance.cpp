@@ -10,7 +10,7 @@
 
 namespace
 {
-    const FName LobbyMap(TEXT("/Game/TestLevelFinal/L_Lobby"));
+    const FName LobbyMap(TEXT("/Game/Maps/L_Lobby"));
 }
 
 void UMSAFriendsGameInstance::Init()

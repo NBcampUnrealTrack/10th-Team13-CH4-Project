@@ -33,7 +33,7 @@ void AMSAGameMode::HandleStartingNewPlayer_Implementation(
     const FString CurrentMap =
         UGameplayStatics::GetCurrentLevelName(this, true);
 
-    if (CurrentMap != TEXT("MainLevel"))
+    if (CurrentMap != TEXT("L_MainLevel"))
     {
         return;
     }
@@ -271,7 +271,7 @@ void AMSAGameMode::TryConfirmWorldRole(
     bTravelToMainStarted = true;
 
     const bool bTravelStarted = GetWorld()->ServerTravel(
-        TEXT("/Game/MainLevel/Maps/MainLevel?PlayIntro=1?PlaySpawnTour=1")
+        TEXT("/Game/Maps/L_MainLevel?PlayIntro=1?PlaySpawnTour=1")
     );
 
     if (!bTravelStarted)

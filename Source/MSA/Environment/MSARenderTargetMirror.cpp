@@ -77,7 +77,7 @@ void AMSARenderTargetMirror::BeginPlay()
 	const FString WorldPackage = GetWorld()->GetPackage()->GetName();
 	const FString NormalizedMap = UWorld::RemovePIEPrefix(WorldPackage);
 	FString BenchmarkRole;
-	const bool bIsMainLevel = NormalizedMap == TEXT("/Game/MainLevel/Maps/MainLevel");
+	const bool bIsMainLevel = NormalizedMap == TEXT("/Game/Maps/L_MainLevel");
 	const bool bPresentation = bIsMainLevel && !bBenchmarkRenderer
 		&& !FParse::Value(CommandLine, TEXT("MSARoomBenchRole="), BenchmarkRole);
 	bBenchmarkAdaptiveCapture = bPresentation || (bBenchmarkRenderer && FParse::Param(CommandLine, TEXT("MSARoomBenchAdaptiveMirror")));

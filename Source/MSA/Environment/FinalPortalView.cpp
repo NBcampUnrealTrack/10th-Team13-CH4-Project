@@ -164,7 +164,7 @@ void UFinalPortalView::OpenForPuzzle(AFinalPuzzleController& Puzzle)
 		return;
 	}
 	UMaterialInterface* PortalMaterial = LoadObject<UMaterialInterface>(nullptr,
-		TEXT("/Game/Cinematics/Outro/M_FinalPortal_View.M_FinalPortal_View"));
+		TEXT("/Game/Materials/Cinematics/Outro/M_FinalPortal_View.M_FinalPortal_View"));
 	if (!PortalMaterial)
 	{
 		return;

@@ -81,10 +81,10 @@ protected:
 	TSoftObjectPtr<ULevelSequence> MainIntroSequence;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Intro|Main Level")
-	FName PerformanceLevelPackage = TEXT("/Game/Cinematics/Maps/L_MainLevel_IntroPerformance");
+	FName PerformanceLevelPackage = TEXT("/Game/Maps/L_MainLevel_IntroPerformance");
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Intro|Main Level")
-	FName IntroDecorLevelPackage = TEXT("/Game/MainLevel/Maps/MainLevel_Decor_Reality");
+	FName IntroDecorLevelPackage = TEXT("/Game/Maps/L_MainLevel_Decor_Reality");
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Intro|Main Level")
 	TArray<TSoftObjectPtr<AActor>> ActorsToHide;

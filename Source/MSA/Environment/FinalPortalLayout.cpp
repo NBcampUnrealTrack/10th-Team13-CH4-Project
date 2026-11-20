@@ -53,7 +53,7 @@ namespace
 bool FFinalPortalLayout::Resolve(const AFinalPuzzleController& Puzzle, FFinalPortalLayout& Out)
 {
 	const UWorld* World = Puzzle.GetWorld();
-	if (!World || !World->PersistentLevel || UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) != TEXT("/Game/MainLevel/Maps/MainLevel"))
+	if (!World || !World->PersistentLevel || UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) != TEXT("/Game/Maps/L_MainLevel"))
 	{
 		return false;
 	}
