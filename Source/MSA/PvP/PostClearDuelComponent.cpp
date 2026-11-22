@@ -2,14 +2,19 @@
 
 #include "../Player/ArukielCharacter.h"
 #include "../Player/PlayerLightMagicVFXComponent.h"
+#include "Animation/AnimInstance.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
+#include "Math/RotationMatrix.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -29,6 +34,15 @@ namespace
 	constexpr float MeleeCooldown = .95f;
 	constexpr float MeleeDamage = 34.f;
 	constexpr float MeleeRecovery = .73f;
+	const FName RightHand(TEXT("RightHand"));
+	const FName PinkBody(TEXT("SK_pink_chibi_texture_cleaned"));
+	const FName BodyMeleeSlot(TEXT("DefaultSlot"));
+
+	double ServerClock(const UWorld& World)
+	{
+		const AGameStateBase* GameState = World.GetGameState();
+		return GameState ? GameState->GetServerWorldTimeSeconds() : World.GetTimeSeconds();
+	}
 
 	FVector AimOrigin(const AArukielCharacter& Pawn)
 	{
@@ -51,6 +65,15 @@ UPostClearDuelComponent::UPostClearDuelComponent()
 		TEXT("/Game/Player/FPSArms/Pink/AS_Pink_FPS_SmashMagic.AS_Pink_FPS_SmashMagic"));
 	BlueMelee = Blue.Get();
 	PinkMelee = Pink.Get();
+	static ConstructorHelpers::FObjectFinderOptional<UAnimSequence> Body(
+		TEXT("/Game/Player/Duel/AS_Duel_FullBody_Smash.AS_Duel_FullBody_Smash"));
+	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> BlueWand(
+		TEXT("/Game/Player/Duel/SM_Blue_DuelWand.SM_Blue_DuelWand"));
+	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> PinkWand(
+		TEXT("/Game/Player/Duel/SM_Pink_DuelWand.SM_Pink_DuelWand"));
+	BodyMelee = Body.Get();
+	BlueBodyWand = BlueWand.Get();
+	PinkBodyWand = PinkWand.Get();
 }
 
 void UPostClearDuelComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -128,10 +151,12 @@ void UPostClearDuelComponent::FinishDuel(EPostClearDuelPhase Result)
 void UPostClearDuelComponent::OnRep_DuelState()
 {
 	UpdateCapsuleVisibilityResponse();
+	UpdateThirdPersonWand();
 	if (!IsDuelActive())
 	{
 		StopLocalBeam();
 		RestoreMeleeAnimation();
+		StopBodyMelee();
 	}
 }
 
@@ -291,6 +316,7 @@ void UPostClearDuelComponent::ServerTryMelee_Implementation()
 	NextMeleeAt = Now + MeleeCooldown;
 	NextBeamAt = Now + MeleeRecovery;
 	ClientPlayMelee();
+	MulticastPlayBodyMelee(ServerClock(*GetWorld()));
 	GetWorld()->GetTimerManager().SetTimer(MeleeTimer, this, &UPostClearDuelComponent::ResolveMelee, MeleeWindup, false);
 }
 
@@ -343,6 +369,74 @@ void UPostClearDuelComponent::ClientPlayMelee_Implementation()
 	{
 		PlayMeleeAnimation();
 	}
+}
+
+void UPostClearDuelComponent::MulticastPlayBodyMelee_Implementation(double StartServerTime)
+{
+	AArukielCharacter* Pawn = Wizard();
+	if (!Pawn || Pawn->IsLocallyControlled() || GetNetMode() == NM_DedicatedServer || !IsDuelActive() || !BodyMelee)
+	{
+		return;
+	}
+
+	UAnimInstance* BodyAnim = Pawn->GetMesh()->GetAnimInstance();
+	const float Elapsed = static_cast<float>(FMath::Max(0., ServerClock(*GetWorld()) - StartServerTime));
+	if (BodyAnim && Elapsed < BodyMelee->GetPlayLength())
+	{
+		BodyMeleeMontage = BodyAnim->PlaySlotAnimationAsDynamicMontage(
+			BodyMelee, BodyMeleeSlot, .06f, .09f, 1.f, 1, -1.f, Elapsed);
+	}
+}
+
+void UPostClearDuelComponent::StopBodyMelee()
+{
+	if (UAnimMontage* Montage = BodyMeleeMontage.Get())
+	{
+		AArukielCharacter* Pawn = Wizard();
+		if (UAnimInstance* BodyAnim = Pawn ? Pawn->GetMesh()->GetAnimInstance() : nullptr)
+		{
+			BodyAnim->Montage_Stop(.08f, Montage);
+		}
+	}
+	BodyMeleeMontage.Reset();
+}
+
+void UPostClearDuelComponent::UpdateThirdPersonWand()
+{
+	AArukielCharacter* Pawn = Wizard();
+	const bool bShowWand = IsDuelMode() && Pawn && !Pawn->IsLocallyControlled() && GetNetMode() != NM_DedicatedServer;
+	if (ThirdPersonWand)
+	{
+		ThirdPersonWand->SetVisibility(bShowWand);
+		return;
+	}
+	if (!bShowWand)
+	{
+		return;
+	}
+
+	USkeletalMeshComponent* Body = Pawn->GetMesh();
+	const USkeletalMesh* BodyAsset = Body->GetSkeletalMeshAsset();
+	UStaticMesh* WandAsset = BodyAsset && BodyAsset->GetFName() == PinkBody ? PinkBodyWand.Get() : BlueBodyWand.Get();
+	if (!WandAsset || Body->GetBoneIndex(RightHand) == INDEX_NONE)
+	{
+		return;
+	}
+
+	ThirdPersonWand = NewObject<UStaticMeshComponent>(Pawn, TEXT("DuelThirdPersonWand"));
+	Pawn->AddInstanceComponent(ThirdPersonWand);
+	ThirdPersonWand->SetMobility(EComponentMobility::Movable);
+	ThirdPersonWand->SetStaticMesh(WandAsset);
+	ThirdPersonWand->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ThirdPersonWand->SetGenerateOverlapEvents(false);
+	ThirdPersonWand->SetOwnerNoSee(true);
+	ThirdPersonWand->SetCastShadow(false);
+	ThirdPersonWand->SetupAttachment(Body, RightHand);
+	// The right hand's imported bone axes place the grip 5.25 cm past the wrist.
+	ThirdPersonWand->SetRelativeLocation(FVector(0., -5.25, 0.));
+	ThirdPersonWand->SetRelativeRotation(FRotationMatrix::MakeFromXZ(
+		FVector(.9992, -.0057, .0403), FVector::UpVector).Rotator());
+	ThirdPersonWand->RegisterComponent();
 }
 
 void UPostClearDuelComponent::PlayMeleeAnimation()

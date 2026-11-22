@@ -8,8 +8,11 @@
 
 class AArukielCharacter;
 class UAnimationAsset;
+class UAnimMontage;
 class UAnimSequence;
 class USkeletalMeshComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
 
 UENUM(BlueprintType)
 enum class EPostClearDuelPhase : uint8
@@ -75,18 +78,26 @@ private:
 	void ResolveMelee();
 	void PlayMeleeAnimation();
 	void RestoreMeleeAnimation();
+	void UpdateThirdPersonWand();
+	void StopBodyMelee();
 
 	UFUNCTION() void OnRep_DuelState();
 	UFUNCTION(Server, Reliable) void ServerSetBeamHeld(bool bHeld);
 	UFUNCTION(Server, Reliable) void ServerTryMelee();
 	UFUNCTION(Client, Reliable) void ClientStopBeam();
 	UFUNCTION(Client, Reliable) void ClientPlayMelee();
+	UFUNCTION(NetMulticast, Reliable) void MulticastPlayBodyMelee(double StartServerTime);
 
 	UPROPERTY(ReplicatedUsing=OnRep_DuelState) FPostClearDuelState State;
 	UPROPERTY(EditDefaultsOnly, Category="Duel|Animation") TObjectPtr<UAnimSequence> BlueMelee;
 	UPROPERTY(EditDefaultsOnly, Category="Duel|Animation") TObjectPtr<UAnimSequence> PinkMelee;
+	UPROPERTY(EditDefaultsOnly, Category="Duel|Animation") TObjectPtr<UAnimSequence> BodyMelee;
+	UPROPERTY(EditDefaultsOnly, Category="Duel|Animation") TObjectPtr<UStaticMesh> BlueBodyWand;
+	UPROPERTY(EditDefaultsOnly, Category="Duel|Animation") TObjectPtr<UStaticMesh> PinkBodyWand;
 	UPROPERTY(Transient) TObjectPtr<UAnimationAsset> PreviousArmsAnimation;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ThirdPersonWand;
 	TWeakObjectPtr<USkeletalMeshComponent> SwingingArms;
+	TWeakObjectPtr<UAnimMontage> BodyMeleeMontage;
 	TEnumAsByte<ECollisionResponse> PreviousVisibilityResponse = ECR_Ignore;
 	FTimerHandle BeamTimer;
 	FTimerHandle MeleeTimer;
