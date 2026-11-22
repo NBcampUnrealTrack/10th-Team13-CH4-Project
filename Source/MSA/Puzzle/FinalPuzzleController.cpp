@@ -179,7 +179,7 @@ void AFinalPuzzleController::OnRep_FinalModeActive()
 
 void AFinalPuzzleController::RefreshPuzzle()
 {
-	if (!HasAuthority())
+	if (!HasAuthority() || bDiaryBadEnding)
 	{
 		return;
 	}
@@ -381,7 +381,19 @@ bool AFinalPuzzleController::TrySubmitFinalCombination()
 	if (!HasAuthority() || !HasValidConfiguration() || IsPuzzleSolved() ||
 		GFrameCounter <= LastLensChangeFrame || LensSlots != FinalLensOrder ||
 		(bUseLinkedLightInput && GetActiveLightWorld() != EPlayerWorld::Reality) ||
-		!ReceivesFrom(FinalMirror, LensEmitter)) return false;
+		!ReceivesFrom(FinalMirror, LensEmitter) || bDiaryBadEnding) return false;
+
+	if (const APawn* RealityPawn = RealityLightCaster.Get())
+	{
+		if (AMSAPlayerController* PC = Cast<AMSAPlayerController>(RealityPawn->GetController()))
+		{
+			if (const AMSAPlayerState* State = PC->GetPlayerState<AMSAPlayerState>(); State && CanOfferDiaryChoice(*State, FinalMirror))
+			{
+				OfferDiaryChoice(*PC);
+				return false;
+			}
+		}
+	}
 	SetPuzzlePhase(EFinalPuzzlePhase::Solved);
 	return true;
 }
@@ -554,6 +566,8 @@ void AFinalPuzzleController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
 	DOREPLIFETIME(AFinalPuzzleController, DiscoveredLensMask);
 	DOREPLIFETIME(AFinalPuzzleController, PuzzlePhase);
 	DOREPLIFETIME(AFinalPuzzleController, FinalPortalTraveler);
+	DOREPLIFETIME(AFinalPuzzleController, bDiaryRescueAccepted);
+	DOREPLIFETIME(AFinalPuzzleController, bDiaryBadEnding);
 }
 
 bool AFinalPuzzleController::ContainsInteractionTarget(const AActor* Target) const
@@ -566,7 +580,7 @@ bool AFinalPuzzleController::ContainsInteractionTarget(const AActor* Target) con
 bool AFinalPuzzleController::CanInteractWithLensEmitter(const ALightEmitter* Emitter) const
 {
 	return IsValid(Emitter) && Emitter == LensEmitter && bUseLinkedLightInput &&
-		Emitter->CanControlAim() && !IsPuzzleSolved() && HasValidConfiguration();
+		Emitter->CanControlAim() && !IsPuzzleSolved() && !bDiaryBadEnding && HasValidConfiguration();
 }
 
 bool AFinalPuzzleController::HasAllLensesInstalled() const
@@ -670,7 +684,7 @@ bool AFinalPuzzleController::TryUseLensSlot(
 
 ALightEmitter* AFinalPuzzleController::GetLightInputEmitter(EPlayerWorld PlayerWorld) const
 {
-	if (!bUseLinkedLightInput || !bFinalModeActive || IsPuzzleSolved())
+	if (!bUseLinkedLightInput || !bFinalModeActive || IsPuzzleSolved() || bDiaryBadEnding)
 	{
 		return nullptr;
 	}
@@ -749,5 +763,67 @@ void AFinalPuzzleController::MulticastLensAttachedSound_Implementation(
 			SoundLocation,
 			0.4f
 		);
+	}
+}
+
+bool AFinalPuzzleController::CanOfferDiaryChoice(const AMSAPlayerState& State, const AActor* Target) const
+{
+	return Target && Target == FinalMirror && bFinalModeActive && !IsPuzzleSolved() &&
+		!bDiaryRescueAccepted && !bDiaryBadEnding && State.HasReadAllDiaryPages() && LensSlots == FinalLensOrder;
+}
+
+void AFinalPuzzleController::OfferDiaryChoice(AMSAPlayerController& Controller)
+{
+	const AMSAPlayerState* State = Controller.GetPlayerState<AMSAPlayerState>();
+	if (!HasAuthority() || !State || PendingDiaryChoice.Get() == &Controller ||
+		!CanOfferDiaryChoice(*State, FinalMirror))
+	{
+		return;
+	}
+	PendingDiaryChoice = &Controller;
+	SetLightPower(Controller.GetPawn(), false);
+	Controller.ClientOfferDiaryChoice(this);
+}
+
+bool AFinalPuzzleController::ResolveDiaryChoice(AMSAPlayerController& Controller, bool bRescue)
+{
+	const AMSAPlayerState* State = Controller.GetPlayerState<AMSAPlayerState>();
+	if (!HasAuthority() || PendingDiaryChoice.Get() != &Controller || !State || !State->HasReadAllDiaryPages() ||
+		!bFinalModeActive || IsPuzzleSolved() || bDiaryRescueAccepted || bDiaryBadEnding)
+	{
+		return false;
+	}
+
+	PendingDiaryChoice.Reset();
+	if (bRescue)
+	{
+		bDiaryRescueAccepted = true;
+	}
+	else
+	{
+		bDiaryBadEnding = true;
+		RealityLightCaster.Reset();
+		MirrorLightCaster.Reset();
+		UpdateLinkedLight();
+		OnRep_DiaryBadEnding();
+	}
+	ForceNetUpdate();
+	return true;
+}
+
+void AFinalPuzzleController::OnRep_DiaryBadEnding()
+{
+	if (!bDiaryBadEnding || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AMSAPlayerController* PC = Cast<AMSAPlayerController>(It->Get()); PC && PC->IsLocalController())
+		{
+			const AMSAPlayerState* State = PC->GetPlayerState<AMSAPlayerState>();
+			const bool bReality = State && State->GetPlayerWorld() == EPlayerWorld::Reality;
+			PC->StartDiaryEnding(*this, bReality ? BadEndingRealitySequence : BadEndingMirrorSequence);
+		}
 	}
 }

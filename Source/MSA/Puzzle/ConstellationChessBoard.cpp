@@ -9,9 +9,7 @@
 #include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
-#include "Components/TextRenderComponent.h"
 #include "Engine/World.h"
-#include "GameFramework/PlayerController.h"
 
 namespace
 {
@@ -102,15 +100,6 @@ AConstellationChessBoard::AConstellationChessBoard()
 	TopViewCamera->bUsePawnControlRotation = false;
 
 	//Ä«¸Þ¶ó ¾Õ¿¡ ¹èÄ¡ÇØ µÎ ÆÇÀÇ Å¾ºä¿¡¼­ °°Àº À§Ä¡¿¡ º¸ÀÓ
-	ResultText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("ResultText"));
-	ResultText->SetupAttachment(TopViewCamera);
-	ResultText->SetRelativeLocation(FVector(220.0, 0.0, 30.0));
-	ResultText->SetRelativeRotation(FRotator(0.0, 180.0, 0.0));
-	ResultText->SetHorizontalAlignment(EHTA_Center);
-	ResultText->SetWorldSize(9.0f);
-	ResultText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	ResultText->SetVisibility(false);
-
 	InteractionBox = CreateDefaultSubobject<UBoxComponent>(TEXT("InteractionBox"));
 	InteractionBox->SetupAttachment(SceneRoot);
 	InteractionBox->InitBoxExtent(FVector(90.0f, 90.0f, 15.0f));
@@ -369,8 +358,6 @@ void AConstellationChessBoard::Tick(float DeltaTime)
 		return;
 	}
 
-	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	ResultText->SetVisibility(PC && PC->IsLocalController() && PC->GetViewTarget() == this);
 
 	const TArray<FIntPoint>* AnswerPath = FindAnswerPath(StateBoard->PuzzleState.PatternId);
 	if (!AnswerPath)
@@ -441,26 +428,28 @@ void AConstellationChessBoard::RefreshPieceVisual()
 		!StateBoard->PuzzleState.WalkedCells.IsEmpty();
 
 	PieceMesh->SetVisibility(bReady);
-	if (!bReady)
+	if (bReady)
 	{
-		ResultText->SetText(NSLOCTEXT("ChessBoard", "Waiting", "Solve the constellation first"));
-		ResultText->SetTextRenderColor(FColor::White);
-		return;
+		PieceMesh->SetWorldLocation(GetCellWorldLocation(GetCurrentCell()));
 	}
+}
 
-	const FIntPoint CurrentCell = GetCurrentCell();
-	PieceMesh->SetWorldLocation(GetCellWorldLocation(CurrentCell));
-	if (CurrentCell != AnswerPath->Last())
+FText AConstellationChessBoard::GetStatusPrompt() const
+{
+	const AConstellationChessBoard* StateBoard = GetStateBoard();
+	const TArray<FIntPoint>* AnswerPath = StateBoard
+		? FindAnswerPath(StateBoard->PuzzleState.PatternId)
+		: nullptr;
+	if (!AnswerPath)
 	{
-		ResultText->SetText(FText::GetEmpty());
-		return;
+		return FText::GetEmpty();
 	}
-
-	const bool bSolved = IsSolved();
-	ResultText->SetText(bSolved
-		? NSLOCTEXT("ChessBoard", "Solved", "Puzzle solved!")
-		: NSLOCTEXT("ChessBoard", "WrongPath", "Wrong path"));
-	ResultText->SetTextRenderColor(bSolved ? FColor::Green : FColor::Red);
+	const TArray<FIntPoint>& WalkedCells = StateBoard->PuzzleState.WalkedCells;
+	if (!WalkedCells.IsEmpty() && WalkedCells.Last() == AnswerPath->Last() && WalkedCells != *AnswerPath)
+	{
+		return NSLOCTEXT("ChessBoard", "WrongPathPrompt", "ê²½ë¡œê°€ í‹€ë ¸ì–´ìš”. Rë¡œ ë‹¤ì‹œ ì‹œìž‘í•˜ì„¸ìš”");
+	}
+	return FText::GetEmpty();
 }
 
 void AConstellationChessBoard::AlignMirrorCameraWithHintShelf()

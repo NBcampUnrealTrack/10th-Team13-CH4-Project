@@ -21,6 +21,8 @@ class MSA_API UFinalPortalView : public UWorldSubsystem
 
 public:
 	void OpenForPuzzle(AFinalPuzzleController& Puzzle);
+	void ShowHiddenEndingGlass(AFinalPuzzleController& Puzzle);
+	void RestoreHiddenEndingGlass();
 	void Close();
 	virtual void Deinitialize() override;
 
@@ -39,6 +41,7 @@ private:
 		int32 Slot = INDEX_NONE;
 	};
 
+	void StartView(AFinalPuzzleController& Puzzle, bool bShowClosedGlass);
 	bool EnsureCapture();
 	bool EnsureTarget(FIntPoint ViewportSize, double Coverage);
 	void UpdateCapturePrimitives(const FSurface& Destination, const APawn& Viewer);
@@ -56,6 +59,8 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextureRenderTarget2D> RenderTarget;
 	FDelegateHandle WorldTickHandle;
+	TWeakObjectPtr<AActor> HiddenEndingSubject;
+	bool bClosedGlass = false;
 	FIntPoint TargetSize = FIntPoint::ZeroValue;
 	double HalfWidth = 0.0;
 	double HalfHeight = 0.0;

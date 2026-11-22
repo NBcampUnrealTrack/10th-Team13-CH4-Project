@@ -15,6 +15,7 @@
 #include "Widgets/Layout/SBorder.h"
 
 #include "../Player/ArukielCharacter.h"
+#include "../UI/ItemNotificationWidgetBase.h"
 
 namespace
 {
@@ -56,7 +57,6 @@ bool UMagicPatternWidget::OpenBoard(AMagicPatternBoard* Board)
     return false;
   }
 
-  SubmissionFeedback = FText::GetEmpty();
   TargetBoard = Board;
   bSubmissionPending = false;
   EnteredNodes.Reset();
@@ -107,7 +107,6 @@ void UMagicPatternWidget::CloseBoard()
   {
     World->GetTimerManager().ClearTimer(SuccessCloseTimer);
   }
-  SubmissionFeedback = FText::GetEmpty();
   bSubmissionPending = false;
   bIsDrawing = false;
   EnteredNodes.Reset();
@@ -300,7 +299,6 @@ FReply UMagicPatternWidget::NativeOnMouseButtonUp(
     }
 
     // È£½ºÆ®¿¡¼­´Â °á°ú°¡ Áï½Ã ¿Ã ¼öµµ ÀÖ¾î ¿äÃ» Àü¿¡ ¼³Á¤
-    SubmissionFeedback = FText::GetEmpty();
     bSubmissionPending = true;
     Character->SubmitMagicPattern(Board, EnteredNodes);
 
@@ -481,21 +479,6 @@ int32 UMagicPatternWidget::NativePaint(
     }
   }
 
-  if (!SubmissionFeedback.IsEmpty())
-  {
-    const FVector2D Position = GetDotCenter(Geometry, DotCount - GridSize) + FVector2D(0.0, 24.0);
-    const FLinearColor Color = bSubmissionPending
-      ? FLinearColor(0.45f, 1.0f, 0.55f)
-      : FLinearColor(1.0f, 0.55f, 0.48f);
-    FSlateDrawElement::MakeText(
-      DrawElements, LineLayer + 2,
-      Geometry.ToPaintGeometry(FVector2f(220.0f, 28.0f),
-        FSlateLayoutTransform(FVector2f(Position))),
-      SubmissionFeedback, FCoreStyle::GetDefaultFontStyle("Bold", 18),
-      ESlateDrawEffect::None, Color);
-    return LineLayer + 2;
-  }
-
   return LineLayer + 2;
 }
 
@@ -513,17 +496,18 @@ void UMagicPatternWidget::HandleSubmissionResult(
 
     bSubmissionPending = false;
     OnPatternResult(bSuccess);
+    UItemNotificationWidgetBase::NotifyPlayer(GetOwningPlayer(), bSuccess
+        ? NSLOCTEXT("MagicPattern", "SuccessNotification", "ë³„ìë¦¬ê°€ ì™„ì„±ëë‹¤!")
+        : NSLOCTEXT("MagicPattern", "FailureNotification", "ë³„ìë¦¬ ëª¨ì–‘ì´ í‹€ë ¸ë‹¤. ë‹¤ì‹œ ì‹œë„í•˜ì."));
 
     if (!bSuccess)
     {
-        SubmissionFeedback = NSLOCTEXT("MagicPattern", "Failed", "Wrong pattern. Try again.");
         EnteredNodes.Reset();
         InvalidateLayoutAndVolatility();
         return;
     }
 
     //¼º°ø ¹®±¸°¡ º¸ÀÌ´Â µ¿¾È ÀÔ·ÂÀ» ¸·°í Àá½Ã ÈÄ °ÔÀÓ Á¶ÀÛ
-    SubmissionFeedback = NSLOCTEXT("MagicPattern", "Success", "Pattern solved!");
     bSubmissionPending = true;
     InvalidateLayoutAndVolatility();
     if (UWorld* World = GetWorld())

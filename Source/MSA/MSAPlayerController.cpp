@@ -1,8 +1,12 @@
 #include "MSAPlayerController.h"
 
 #include "MSAGameMode.h"
+#include "Environment/TornDiaryPage.h"
+#include "Puzzle/FinalPuzzleController.h"
+#include "UI/DiaryStoryWidget.h"
 #include "MSAPlayerState.h"
 #include "Cinematics/IntroSequenceDirector.h"
+#include "Cinematics/OutroSequenceDirector.h"
 #include "Engine/World.h"
 #include "Puzzle/FinalPuzzleInteractionComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -220,6 +224,7 @@ void AMSAPlayerController::PreClientTravel(
 {
     if (IsLocalController())
     {
+        CloseDiaryOverlay();
         OnBeforeMapTravel();
     }
 
@@ -258,4 +263,108 @@ void AMSAPlayerController::ServerGiveTestLenses_Implementation()
         Interaction->TryGiveTestLenses();
     }
 #endif
+}
+
+void AMSAPlayerController::ClientReadDiaryPage_Implementation(uint8 PageIndex, uint8 ReadCount)
+{
+	if (!IsLocalController() || HasDiaryOverlay() || PageIndex >= ATornDiaryPage::PageCount)
+	{
+		return;
+	}
+	UDiaryStoryWidget* Widget = CreateWidget<UDiaryStoryWidget>(this);
+	if (Widget)
+	{
+		Widget->ShowPage(PageIndex, ReadCount);
+		Widget->OnClose.BindUObject(this, &AMSAPlayerController::CloseDiaryOverlay);
+		ShowDiaryOverlay(*Widget);
+	}
+}
+
+void AMSAPlayerController::ClientOfferDiaryChoice_Implementation(AFinalPuzzleController* Puzzle)
+{
+	if (!IsLocalController() || !IsValid(Puzzle) || bDiaryEndingStarted)
+	{
+		return;
+	}
+	UDiaryStoryWidget* Widget = CreateWidget<UDiaryStoryWidget>(this);
+	if (!Widget)
+	{
+		return;
+	}
+	Widget->ShowChoice();
+	const TWeakObjectPtr<AFinalPuzzleController> WeakPuzzle(Puzzle);
+	Widget->OnRescue.BindWeakLambda(this, [this, WeakPuzzle]
+	{
+		if (AFinalPuzzleController* Current = WeakPuzzle.Get())
+		{
+			ServerResolveDiaryChoice(Current, true);
+		}
+	});
+	Widget->OnLeave.BindWeakLambda(this, [this, WeakPuzzle]
+	{
+		if (AFinalPuzzleController* Current = WeakPuzzle.Get())
+		{
+			ServerResolveDiaryChoice(Current, false);
+		}
+	});
+	ShowDiaryOverlay(*Widget);
+}
+
+void AMSAPlayerController::ServerResolveDiaryChoice_Implementation(AFinalPuzzleController* Puzzle, bool bRescue)
+{
+	if (IsValid(Puzzle) && Puzzle->GetWorld() == GetWorld() && Puzzle->ResolveDiaryChoice(*this, bRescue) && bRescue)
+	{
+		ClientConfirmDiaryRescue();
+	}
+}
+
+void AMSAPlayerController::ClientConfirmDiaryRescue_Implementation()
+{
+	CloseDiaryOverlay();
+}
+
+void AMSAPlayerController::StartDiaryEnding(AFinalPuzzleController& Puzzle, const TSoftObjectPtr<ULevelSequence>& Sequence)
+{
+	if (!IsLocalController() || bDiaryEndingStarted)
+	{
+		return;
+	}
+	bDiaryEndingStarted = true;
+	CloseDiaryOverlay();
+	if (UOutroSequenceDirector* Outro = GetWorld()->GetSubsystem<UOutroSequenceDirector>(); Outro && !Sequence.IsNull())
+	{
+		Outro->TryPlay(FSimpleDelegate(), Sequence.ToSoftObjectPath(), &Puzzle);
+	}
+}
+
+void AMSAPlayerController::ShowDiaryOverlay(UDiaryStoryWidget& Widget)
+{
+	CloseDiaryOverlay();
+	if (AArukielCharacter* ArukielPawn = Cast<AArukielCharacter>(GetPawn()))
+	{
+		ArukielPawn->ReleaseFinalPuzzleInput();
+	}
+	Widget.SetIsFocusable(true);
+	Widget.AddToViewport(200);
+	if (!Widget.IsInViewport())
+	{
+		return;
+	}
+	DiaryOverlay = &Widget;
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(Widget.TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	bShowMouseCursor = true;
+	SetInputMode(InputMode);
+}
+
+void AMSAPlayerController::CloseDiaryOverlay()
+{
+	if (DiaryOverlay)
+	{
+		DiaryOverlay->RemoveFromParent();
+		DiaryOverlay = nullptr;
+		SetInputMode(FInputModeGameOnly());
+		bShowMouseCursor = false;
+	}
 }

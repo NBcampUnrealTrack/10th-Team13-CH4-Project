@@ -9,6 +9,9 @@ class ALightEmitter;
 class AFinalCrystalBoard;
 class ALightReceiver;
 class APawn;
+class AMSAPlayerController;
+class AMSAPlayerState;
+class ULevelSequence;
 class USoundBase;
 #if WITH_EDITOR
 class FAutoConsoleCommandWithWorldArgsAndOutputDevice;
@@ -70,6 +73,9 @@ public:
 	AFinalCrystalBoard* GetMirrorBoard() const { return MirrorBoard; }
 	ALightReceiver* GetFinalMirror() const { return FinalMirror; }
 	void RecordFinalPortalTraveler(APawn& Pawn);
+	bool CanOfferDiaryChoice(const AMSAPlayerState& State, const AActor* Target) const;
+	void OfferDiaryChoice(AMSAPlayerController& Controller);
+	bool ResolveDiaryChoice(AMSAPlayerController& Controller, bool bRescue);
 	UFUNCTION(BlueprintPure, Category="Final Puzzle|Ending")
 	bool IsFinalPortalOpen() const { return bFinalPortalOpened && IsPuzzleSolved() && !FinalPortalTraveler; }
 	UFUNCTION(BlueprintPure, Category="Final Puzzle|Ending")
@@ -139,6 +145,12 @@ public:
 	// 풀렸을 때 각 플레이어 화면에 띄울 위젯. 비우면 기본 CLEAR 문구, 엔딩 크레딧 위젯으로 교체 가능
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Final Puzzle|Ending")
 	TSubclassOf<class UUserWidget> ClearWidgetClass;
+
+	UPROPERTY(EditInstanceOnly, Category = "Final Puzzle|Hidden Ending")
+	TSoftObjectPtr<ULevelSequence> BadEndingRealitySequence;
+
+	UPROPERTY(EditInstanceOnly, Category = "Final Puzzle|Hidden Ending")
+	TSoftObjectPtr<ULevelSequence> BadEndingMirrorSequence;
 
 protected:
 	virtual void BeginPlay() override;
@@ -229,6 +241,14 @@ private:
 	static bool ReceivesFrom(const ALightReceiver* Receiver, const ALightEmitter* Emitter);
 	uint64 LastLensChangeFrame = 0;
 	bool bSolvedEventSent = false;
+	UPROPERTY(Replicated)
+	bool bDiaryRescueAccepted = false;
+	UPROPERTY(ReplicatedUsing = OnRep_DiaryBadEnding)
+	bool bDiaryBadEnding = false;
+	TWeakObjectPtr<AMSAPlayerController> PendingDiaryChoice;
+	UFUNCTION()
+	void OnRep_DiaryBadEnding();
+
 	bool bFinalPortalOpened = false;
 	bool bFinalPortalEndingStarted = false;
 	void ShowClearScreen();

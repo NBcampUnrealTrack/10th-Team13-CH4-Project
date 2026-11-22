@@ -1,5 +1,6 @@
 #include "MSA/UI/ItemNotificationWidgetBase.h"
 
+#include "Blueprint/GameViewportSubsystem.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/TextBlock.h"
 #include "Engine/World.h"
@@ -42,6 +43,7 @@ void UItemNotificationWidgetBase::NotifyPlayer(APlayerController* Player, const 
         return;
     }
 
+    constexpr int32 NotificationLayer = 60;
     UItemNotificationWidgetBase* Presenter = FindPresenter(Player);
     if (!Presenter)
     {
@@ -53,9 +55,19 @@ void UItemNotificationWidgetBase::NotifyPlayer(APlayerController* Player, const 
         }
 
         Presenter = CreateWidget<UItemNotificationWidgetBase>(Player, WidgetClass);
-        if (!Presenter || !Presenter->AddToPlayerScreen(25))
+        if (!Presenter || !Presenter->AddToPlayerScreen(NotificationLayer))
         {
             return;
+        }
+    }
+    if (UGameViewportSubsystem* Viewport = UGameViewportSubsystem::Get(Player->GetWorld());
+        Viewport && Viewport->IsWidgetAdded(Presenter))
+    {
+        FGameViewportWidgetSlot Slot = Viewport->GetWidgetSlot(Presenter);
+        if (Slot.ZOrder < NotificationLayer)
+        {
+            Slot.ZOrder = NotificationLayer;
+            Viewport->SetWidgetSlot(Presenter, Slot);
         }
     }
     Presenter->EnqueueMessage(Message);

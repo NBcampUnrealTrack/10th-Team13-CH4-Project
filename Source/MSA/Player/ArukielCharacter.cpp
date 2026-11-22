@@ -1,6 +1,8 @@
 #include "ArukielCharacter.h"
 #include "PlayerLightMagicVFXComponent.h"
 #include "../Puzzle/FinalPuzzleInteractionComponent.h"
+#include "../Puzzle/FinalPuzzleController.h"
+#include "../Environment/TornDiaryPage.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -19,6 +21,7 @@
 #include "InputMappingContext.h"
 #include "Math/RotationMatrix.h"
 #include "DrawDebugHelpers.h"
+#include "EngineUtils.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -528,6 +531,10 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 }
 
 void AArukielCharacter::Interact() {
+	if (const AMSAPlayerController* PC = Cast<AMSAPlayerController>(GetController()); PC && PC->HasDiaryOverlay())
+	{
+		return;
+	}
 	if (CapturedBookClue)
 	{
 		StopInspect();
@@ -635,6 +642,23 @@ void AArukielCharacter::Interact() {
 	if (bHit && HitResult.GetActor()){
 
 		AActor* HitActor = HitResult.GetActor();
+		const AMSAPlayerState* State = GetPlayerState<AMSAPlayerState>();
+		if (HitActor->IsA<ATornDiaryPage>() && State && State->GetPlayerWorld() == EPlayerWorld::Reality)
+		{
+			ServerInteractWithDiaryTarget();
+			return;
+		}
+		if (State && State->HasReadAllDiaryPages())
+		{
+			for (TActorIterator<AFinalPuzzleController> It(GetWorld()); It; ++It)
+			{
+				if (It->CanOfferDiaryChoice(*State, HitActor))
+				{
+					ServerInteractWithDiaryTarget();
+					return;
+				}
+			}
+		}
 
 		// 아이템을 바라보고 E키를 누르면 획득 요청
 		if (APickupItem* Pickup = Cast<APickupItem>(HitActor))
@@ -800,6 +824,10 @@ void AArukielCharacter::Interact() {
 }
 
 void AArukielCharacter::StartLightMagic(){
+	if (const AMSAPlayerController* PC = Cast<AMSAPlayerController>(GetController()); PC && PC->HasDiaryOverlay())
+	{
+		return;
+	}
 
 	if (bIsLightMagicActive || bIsInspecting || bIsControllingGlobe || bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingLens()){
 		return;
@@ -875,6 +903,20 @@ void AArukielCharacter::StopEmitterControl()
 	LastSentEmitterTurnInput = 0.f;
 
 	HideProjectorControlGuide();
+}
+
+void AArukielCharacter::ReleaseFinalPuzzleInput()
+{
+	StopLightMagic();
+	StopEmitterControl();
+	if (FinalPuzzleInteraction->IsViewingLens())
+	{
+		FinalPuzzleInteraction->EndLensView();
+	}
+	if (FinalPuzzleInteraction->IsViewingBoard())
+	{
+		FinalPuzzleInteraction->EndBoardView();
+	}
 }
 
 void AArukielCharacter::StartInspect(){
@@ -1069,7 +1111,9 @@ void AArukielCharacter::UpdateInteractionPrompt()
 	FText PromptText = FText::GetEmpty();
 
 	// 조사 또는 퍼즐 조작 중에는 안내 UI 숨김
+	const AMSAPlayerController* PC = Cast<AMSAPlayerController>(GetController());
 	const bool bIsBusy =
+		(PC && PC->HasDiaryOverlay()) ||
 		bIsInspecting ||
 		ControlledEmitter.IsValid() ||
 		ControlledMirror.IsValid() ||
@@ -1085,8 +1129,13 @@ void AArukielCharacter::UpdateInteractionPrompt()
 	{
 		bShouldShow = true;
 		PromptText = FText::Format(
-			NSLOCTEXT("FinalPuzzle", "LensViewControls", "Slot {0}  |  A/D Select  |  E Attach/Remove  |  P Exit"),
+			NSLOCTEXT("FinalPuzzle", "LensViewControls", "렌즈 슬롯 {0}  |  A/D 선택  |  E 장착/분리  |  P 닫기"),
 			FText::AsNumber(FinalPuzzleInteraction->GetSelectedLensSlot() + 1));
+	}
+	else if (bIsControllingChessBoard && ControlledChessBoard.IsValid() && (!PC || !PC->HasDiaryOverlay()))
+	{
+		PromptText = ControlledChessBoard->GetStatusPrompt();
+		bShouldShow = !PromptText.IsEmpty();
 	}
 	else if (!bIsBusy)
 	{
@@ -1118,7 +1167,11 @@ void AArukielCharacter::UpdateInteractionPrompt()
 		const UPrimitiveComponent* HitComponent = HitResult.GetComponent();
 		AActor* HitActor = HitResult.GetActor();
 
-		if (Cast<APickupItem>(HitActor))
+		if (Cast<ATornDiaryPage>(HitActor) && WorldRole == EPlayerWorld::Reality)
+		{
+			PromptText = NSLOCTEXT("Diary", "ReadPage", "일기장 읽기");
+		}
+		else if (Cast<APickupItem>(HitActor))
 		{
 			PromptText = NSLOCTEXT("Interaction", "Pickup", "획득하기");
 		}
@@ -1128,7 +1181,22 @@ void AArukielCharacter::UpdateInteractionPrompt()
 		}
 		else if (IsValid(HitActor))
 		{
-			if (HitActor->ActorHasTag(TEXT("Inspectable")))
+			if (State && State->HasReadAllDiaryPages())
+			{
+				for (TActorIterator<AFinalPuzzleController> It(GetWorld()); It; ++It)
+				{
+					if (It->CanOfferDiaryChoice(*State, HitActor))
+					{
+						PromptText = NSLOCTEXT("Diary", "MakeChoice", "마지막 선택");
+						break;
+					}
+				}
+			}
+			if (!PromptText.IsEmpty())
+			{
+				bCanInteract = true;
+			}
+			else if (HitActor->ActorHasTag(TEXT("Inspectable")))
 			{
 				PromptText = NSLOCTEXT("Interaction", "Inspect", "조사하기");
 			}
@@ -2074,6 +2142,8 @@ void AArukielCharacter::ServerInteractWithReversedPuzzle_Implementation(
 	else if (WorldRole == EPlayerWorld::Mirror && !Puzzle->IsSolved() &&
 		(MiniPuzzle ? MiniPuzzle->MatchesInteraction(Hit, false) : Puzzle->IsMirrorComponent(Hit.GetComponent())))
 	{
+		ServerReversedPuzzleSession = Puzzle;
+		ServerReversedPuzzleInteractionPoint = Hit.ImpactPoint;
 		ClientOpenReversedPuzzle(Puzzle, false);
 	}
 }
@@ -2138,39 +2208,19 @@ void AArukielCharacter::ServerSubmitReversedAnswer_Implementation(
 		Puzzle->IsSolved() ||
 		Input.Len() > 32 ||
 		!FirstPersonCamera ||
-		!GetWorld())
-	{
-		ClientReceiveReversedResult(Puzzle, false);
-		return;
-	}
-
-	const FVector Start =
-		FirstPersonCamera->GetComponentLocation();
-
-	const FVector End =
-		Start + GetBaseAimRotation().Vector() * 300.f;
-
-	FCollisionQueryParams Params;
-	Params.AddIgnoredActor(this);
-
-	FHitResult Hit;
-	const AReversedMirrorMessagePuzzle* MiniPuzzle = Cast<AReversedMirrorMessagePuzzle>(Puzzle);
-
-	if (!GetWorld()->LineTraceSingleByChannel(
-		Hit,
-		Start,
-		End,
-		ECC_Visibility,
-		Params
-	) ||
-		AReversedMirrorMessagePuzzle::FindInteractionTarget(GetWorld(), Hit) != Puzzle ||
-		!(MiniPuzzle ? MiniPuzzle->MatchesInteraction(Hit, false) : Puzzle->IsMirrorComponent(Hit.GetComponent())))
+		ServerReversedPuzzleSession.Get() != Puzzle ||
+		FVector::DistSquared(FirstPersonCamera->GetComponentLocation(),
+			ServerReversedPuzzleInteractionPoint) > FMath::Square(300.f))
 	{
 		ClientReceiveReversedResult(Puzzle, false);
 		return;
 	}
 
 	const bool bSuccess = Puzzle->SubmitAnswer(Input);
+	if (bSuccess)
+	{
+		ServerReversedPuzzleSession.Reset();
+	}
 
 	ClientReceiveReversedResult(Puzzle, bSuccess);
 }
@@ -2337,5 +2387,41 @@ void AArukielCharacter::ClientShowProjectorControlGuide_Implementation()
 	if (ControlledEmitter.IsValid())
 	{
 		ShowProjectorControlGuide();
+	}
+}
+void AArukielCharacter::ServerInteractWithDiaryTarget_Implementation()
+{
+	AMSAPlayerState* State = GetPlayerState<AMSAPlayerState>();
+	AMSAPlayerController* PC = Cast<AMSAPlayerController>(GetController());
+	if (!State || State->GetPlayerWorld() != EPlayerWorld::Reality || !PC || !FirstPersonCamera)
+	{
+		return;
+	}
+
+	const FVector Start = FirstPersonCamera->GetComponentLocation();
+	const FVector End = Start + PC->GetControlRotation().Vector() * 300.f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DiaryRead), false, this);
+	FHitResult Hit;
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
+	{
+		return;
+	}
+
+	AActor* Target = Hit.GetActor();
+	if (const ATornDiaryPage* Page = Cast<ATornDiaryPage>(Target))
+	{
+		if (State->RecordDiaryPage(Page->GetPageIndex()))
+		{
+			PC->ClientReadDiaryPage(Page->GetPageIndex(), State->GetDiaryPageCount());
+		}
+		return;
+	}
+	for (TActorIterator<AFinalPuzzleController> It(GetWorld()); It; ++It)
+	{
+		if (It->CanOfferDiaryChoice(*State, Target))
+		{
+			It->OfferDiaryChoice(*PC);
+			return;
+		}
 	}
 }

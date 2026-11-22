@@ -36,6 +36,7 @@ namespace
 {
 	const FName PortalTextureParameter(TEXT("PortalView"));
 	const FName PortalLiveParameter(TEXT("PortalLive"));
+	const FName HiddenEndingKielTag(TEXT("Arukiel.BadEnding.Kiel"));
 	constexpr double ActivationDistance = 750.0;
 	constexpr double CaptureInterval = 1.0 / 30.0;
 	constexpr double PrimitivesRefreshInterval = 1.0;
@@ -152,9 +153,30 @@ namespace
 
 void UFinalPortalView::OpenForPuzzle(AFinalPuzzleController& Puzzle)
 {
+	if (Puzzle.IsPuzzleSolved())
+	{
+		StartView(Puzzle, false);
+	}
+}
+
+void UFinalPortalView::ShowHiddenEndingGlass(AFinalPuzzleController& Puzzle)
+{
+	StartView(Puzzle, true);
+}
+
+void UFinalPortalView::RestoreHiddenEndingGlass()
+{
+	if (bClosedGlass)
+	{
+		Close();
+	}
+}
+
+void UFinalPortalView::StartView(AFinalPuzzleController& Puzzle, bool bShowClosedGlass)
+{
 	UWorld* World = GetWorld();
 	if (WorldTickHandle.IsValid() || !World || World->bIsTearingDown || World->GetNetMode() == NM_DedicatedServer ||
-		GUsingNullRHI || !Puzzle.IsPuzzleSolved() || Puzzle.GetWorld() != World)
+		GUsingNullRHI || Puzzle.GetWorld() != World)
 	{
 		return;
 	}
@@ -164,7 +186,8 @@ void UFinalPortalView::OpenForPuzzle(AFinalPuzzleController& Puzzle)
 		return;
 	}
 	UMaterialInterface* PortalMaterial = LoadObject<UMaterialInterface>(nullptr,
-		TEXT("/Game/Materials/Cinematics/Outro/M_FinalPortal_View.M_FinalPortal_View"));
+		bShowClosedGlass ? TEXT("/Game/Materials/Cinematics/Outro/M_ClosedEndingGlass.M_ClosedEndingGlass")
+			: TEXT("/Game/Materials/Cinematics/Outro/M_FinalPortal_View.M_FinalPortal_View"));
 	if (!PortalMaterial)
 	{
 		return;
@@ -179,8 +202,11 @@ void UFinalPortalView::OpenForPuzzle(AFinalPuzzleController& Puzzle)
 	Surfaces[1].Mesh = Layout.MirrorMesh;
 	Surfaces[1].Slot = Layout.MirrorSlot;
 
-	for (FSurface& Surface : Surfaces)
+	bClosedGlass = bShowClosedGlass;
+	const int32 SurfaceCount = bClosedGlass ? 1 : UE_ARRAY_COUNT(Surfaces);
+	for (int32 Index = 0; Index < SurfaceCount; ++Index)
 	{
+		FSurface& Surface = Surfaces[Index];
 		UStaticMeshComponent* Mesh = Surface.Mesh.Get();
 		if (!Mesh || !Mesh->GetMaterial(Surface.Slot))
 		{
@@ -198,7 +224,14 @@ void UFinalPortalView::OpenForPuzzle(AFinalPuzzleController& Puzzle)
 	}
 	CaptureCount = 0;
 	WorldTickHandle = FWorldDelegates::OnWorldPostActorTick.AddUObject(this, &UFinalPortalView::UpdateView);
-	UE_LOG(LogFinalPortalView, Display, TEXT("FINAL_PORTAL_VIEW opened world=%s fog=0 shadows=0"), *World->GetName());
+	if (bClosedGlass)
+	{
+		UE_LOG(LogFinalPortalView, Display, TEXT("HIDDEN_ENDING_GLASS opened world=%s"), *World->GetName());
+	}
+	else
+	{
+		UE_LOG(LogFinalPortalView, Display, TEXT("FINAL_PORTAL_VIEW opened world=%s fog=0 shadows=0"), *World->GetName());
+	}
 }
 
 bool UFinalPortalView::EnsureCapture()
@@ -271,7 +304,7 @@ bool UFinalPortalView::EnsureTarget(FIntPoint ViewportSize, double Coverage)
 	const bool bCloseView = Coverage > 0.55;
 	const double Scale = bCloseView ? 1.0 : (Coverage > 0.25 ? 0.5 : 0.375);
 	const int32 LongEdge = FMath::Max(ViewportSize.X, ViewportSize.Y);
-	const int32 MaxLongEdge = bCloseView ? 1920 : 1280;
+	const int32 MaxLongEdge = bClosedGlass ? 768 : (bCloseView ? 1920 : 1280);
 	const int32 TargetLongEdge = FMath::Clamp(FMath::RoundToInt(LongEdge * Scale), 160, MaxLongEdge);
 	const double TargetScale = static_cast<double>(TargetLongEdge) / LongEdge;
 	const FIntPoint Want(FMath::Max(64, FMath::RoundToInt(ViewportSize.X * TargetScale)),
@@ -340,7 +373,18 @@ void UFinalPortalView::UpdateCapturePrimitives(const FSurface& Destination, cons
 void UFinalPortalView::UpdateCapturePlayer(int32 ExitIndex, const APawn& Viewer)
 {
 	const EPlayerWorld ExitRole = ExitIndex == 0 ? EPlayerWorld::Reality : EPlayerWorld::Mirror;
-	ACharacter* Subject = FindPlayerAtExit(Viewer, Surfaces[ExitIndex].Transform, ExitRole);
+	if (bClosedGlass && !HiddenEndingSubject.IsValid())
+	{
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if (It->ActorHasTag(HiddenEndingKielTag))
+			{
+				HiddenEndingSubject = *It;
+				break;
+			}
+		}
+	}
+	AActor* Subject = bClosedGlass ? HiddenEndingSubject.Get() : FindPlayerAtExit(Viewer, Surfaces[ExitIndex].Transform, ExitRole);
 	// Track the live pawn at capture cadence, separately from the slower scenery update.
 	Capture->ShowOnlyActors.Reset(1);
 	if (!Subject)
@@ -351,7 +395,7 @@ void UFinalPortalView::UpdateCapturePlayer(int32 ExitIndex, const APawn& Viewer)
 	Capture->ShowOnlyActors.Add(Subject);
 
 	// An almost horizontal cone reaches the face and clothes while staying above the floor.
-	const FVector Aim = Subject->GetActorLocation();
+	const FVector Aim = Subject->GetActorLocation() + (bClosedGlass ? FVector(0.0, 0.0, 63.0) : FVector::ZeroVector);
 	const FVector ToCapture = (Capture->GetComponentLocation() - Aim).GetSafeNormal2D();
 	PortalFill->SetWorldLocationAndRotation(Aim + ToCapture * FillDistance, (-ToCapture).Rotation());
 	PortalFill->SetVisibility(true);
@@ -533,6 +577,8 @@ void UFinalPortalView::Close()
 	PortalFill = nullptr;
 	RenderTarget = nullptr;
 	TargetSize = FIntPoint::ZeroValue;
+	HiddenEndingSubject.Reset();
+	bClosedGlass = false;
 }
 
 void UFinalPortalView::Deinitialize()

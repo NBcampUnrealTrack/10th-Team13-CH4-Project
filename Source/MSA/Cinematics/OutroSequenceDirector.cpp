@@ -1,7 +1,9 @@
 #include "OutroSequenceDirector.h"
 
 #include "MSA/MSAPlayerState.h"
+#include "MSA/Player/ArukielCharacter.h"
 #include "MSA/Puzzle/FinalPuzzleController.h"
+#include "MSA/Environment/FinalPortalView.h"
 #include "MSA/Puzzle/FinalPuzzleInteractionComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
@@ -67,6 +69,11 @@ namespace
 
 	void ReleasePuzzleView(APawn& Pawn)
 	{
+		if (AArukielCharacter* Player = Cast<AArukielCharacter>(&Pawn))
+		{
+			Player->ReleaseFinalPuzzleInput();
+			return;
+		}
 		if (UFinalPuzzleInteractionComponent* Interaction = Pawn.FindComponentByClass<UFinalPuzzleInteractionComponent>())
 		{
 			if (Interaction->IsViewingLens())
@@ -82,7 +89,8 @@ namespace
 	}
 }
 
-bool UOutroSequenceDirector::TryPlay(FSimpleDelegate OnFinished)
+bool UOutroSequenceDirector::TryPlay(FSimpleDelegate OnFinished, const FSoftObjectPath& BadEndingPath,
+	AFinalPuzzleController* HiddenEndingPuzzle)
 {
 	if (IsValid(SequenceActor) || bWaitingForSequence)
 	{
@@ -107,7 +115,13 @@ bool UOutroSequenceDirector::TryPlay(FSimpleDelegate OnFinished)
 	}
 
 	bMirror = State->GetPlayerWorld() == EPlayerWorld::Mirror;
-	RequestOutroSequence(bMirror);
+	bBadEnding = !BadEndingPath.IsNull();
+	BadEndingPuzzle = HiddenEndingPuzzle;
+	if (bBadEnding && bMirror)
+	{
+		LoadRealityDecor();
+	}
+	RequestOutroSequence(bBadEnding ? BadEndingPath : GetOutroSequencePath(bMirror));
 	ClearScreen = MoveTemp(OnFinished);
 	if (PreparedSequence)
 	{
@@ -118,14 +132,19 @@ bool UOutroSequenceDirector::TryPlay(FSimpleDelegate OnFinished)
 	}
 	else if (OutroSequenceLoad.IsValid())
 	{
-		// A player already at the opening may cross before I/O completes. Preserve the
-		// cut's white transition while waiting, then start from the same reunion mark.
 		bWaitingForSequence = true;
 		HoldLocalView(*Controller);
-		Controller->PlayerCameraManager->SetManualCameraFade(1.f, FLinearColor::White, false);
+		// Keep the last gameplay frame covered while the selected outro loads.
+		Controller->PlayerCameraManager->SetManualCameraFade(1.f,
+			bBadEnding ? FLinearColor::Black : FLinearColor::White, false);
 		return true;
 	}
-	if (PortalTraveler.Get() == Controller->GetPawn())
+	if (bBadEnding)
+	{
+		RestoreRoomPresentation();
+		BadEndingPuzzle.Reset();
+	}
+	else if (PortalTraveler.Get() == Controller->GetPawn())
 	{
 		KeepRealityPresentation(true);
 	}
@@ -133,9 +152,8 @@ bool UOutroSequenceDirector::TryPlay(FSimpleDelegate OnFinished)
 	return false;
 }
 
-void UOutroSequenceDirector::RequestOutroSequence(bool bForMirror)
+void UOutroSequenceDirector::RequestOutroSequence(const FSoftObjectPath& Path)
 {
-	const FSoftObjectPath Path = GetOutroSequencePath(bForMirror);
 	if (OutroSequencePath == Path)
 	{
 		return;
@@ -204,10 +222,11 @@ bool UOutroSequenceDirector::StartOutro(APlayerController& Controller)
 	ALevelSequenceActor* Actor = nullptr;
 	ULevelSequencePlayer* Player = ULevelSequencePlayer::CreateLevelSequencePlayer(&Controller, Sequence, Settings, Actor);
 	const UMovieScene* Scene = Sequence->GetMovieScene();
-	ReunionTime = Scene
+	ReunionTime = !bBadEnding && Scene
 		? GetSequenceMarkSeconds(*Scene, TEXT("Reality reunion"), DefaultReunionTime)
 		: DefaultReunionTime;
-	if (!Player || !Actor || Player->GetEndTime().AsSeconds() <= ReunionTime)
+	if (!Player || !Actor || Player->GetEndTime().AsSeconds() <=
+		(bBadEnding ? Player->GetStartTime().AsSeconds() : ReunionTime))
 	{
 		if (Actor)
 		{
@@ -228,15 +247,28 @@ bool UOutroSequenceDirector::StartOutro(APlayerController& Controller)
 	if (bMirror)
 	{
 		LoadRealityDecor();
+		if (bBadEnding)
+		{
+			SwitchToRealityLighting(true);
+		}
+	}
+	if (AFinalPuzzleController* Puzzle = BadEndingPuzzle.Get(); bBadEnding && Puzzle)
+	{
+		if (UFinalPortalView* Glass = GetWorld()->GetSubsystem<UFinalPortalView>())
+		{
+			Glass->ShowHiddenEndingGlass(*Puzzle);
+		}
 	}
 
 	Player->OnFinished.AddUniqueDynamic(this, &UOutroSequenceDirector::HandleFinished);
 	Player->OnStop.AddUniqueDynamic(this, &UOutroSequenceDirector::HandleStopped);
+	if (!bBadEnding)
 	{
 		CSV_SCOPED_TIMING_STAT_EXCLUSIVE(PortalOutroFirstEvaluation);
 		Player->SetPlaybackPosition(FMovieSceneSequencePlaybackParams(static_cast<float>(ReunionTime), EUpdatePositionMethod::Jump));
 	}
-	UE_LOG(LogOutro, Display, TEXT("OUTRO_STARTED role=%s sequence=%s"), bMirror ? TEXT("Mirror") : TEXT("Reality"), *Sequence->GetName());
+	UE_LOG(LogOutro, Display, TEXT("OUTRO_STARTED role=%s sequence=%s hidden=%d"),
+		bMirror ? TEXT("Mirror") : TEXT("Reality"), *Sequence->GetName(), bBadEnding);
 	Player->Play();
 	return true;
 }
@@ -259,7 +291,7 @@ bool UOutroSequenceDirector::OpenFinalPortal(AFinalPuzzleController& Puzzle)
 				State && State->GetPlayerWorld() != EPlayerWorld::Unassigned)
 			{
 				const bool bForMirror = State->GetPlayerWorld() == EPlayerWorld::Mirror;
-				RequestOutroSequence(bForMirror);
+				RequestOutroSequence(GetOutroSequencePath(bForMirror));
 				if (bForMirror)
 				{
 					LoadRealityDecor(false);
@@ -502,7 +534,7 @@ void UOutroSequenceDirector::LoadRealityDecor(bool bMakeVisible)
 	}
 }
 
-void UOutroSequenceDirector::SwitchToRealityLighting()
+void UOutroSequenceDirector::SwitchToRealityLighting(bool bKeepMirrorLights)
 {
 	CSV_SCOPED_TIMING_STAT_EXCLUSIVE(PortalOutroRoomLighting);
 	bRealityLightingActive = true;
@@ -513,7 +545,7 @@ void UOutroSequenceDirector::SwitchToRealityLighting()
 			continue;
 		}
 		const bool bRealityLight = Actor->ActorHasTag(RealityLightTag);
-		if (!bRealityLight && !Actor->ActorHasTag(MirrorLightTag))
+		if (!bRealityLight && (bKeepMirrorLights || !Actor->ActorHasTag(MirrorLightTag)))
 		{
 			continue;
 		}
@@ -608,7 +640,7 @@ void UOutroSequenceDirector::Tick(float DeltaTime)
 		FinishPlayback(true, bPlaybackCompleted);
 		return;
 	}
-	if (bMirror && !bRealityLightingActive)
+	if (bMirror && !bBadEnding && !bRealityLightingActive)
 	{
 		const ULevelSequencePlayer* Player = SequenceActor->GetSequencePlayer();
 		if (Player && Player->GetCurrentTime().AsSeconds() >= ReunionTime)
@@ -641,6 +673,14 @@ void UOutroSequenceDirector::FinishPlayback(bool bShowClear, bool bCompleted)
 	SequenceActor = nullptr;
 	PreparedSequence = nullptr;
 	bWaitingForSequence = false;
+	if (bBadEnding)
+	{
+		if (UFinalPortalView* Glass = GetWorld()->GetSubsystem<UFinalPortalView>())
+		{
+			Glass->RestoreHiddenEndingGlass();
+		}
+		BadEndingPuzzle.Reset();
+	}
 	if (IsValid(Actor))
 	{
 		if (ULevelSequencePlayer* Player = Actor->GetSequencePlayer())
@@ -651,7 +691,7 @@ void UOutroSequenceDirector::FinishPlayback(bool bShowClear, bool bCompleted)
 		}
 		Actor->Destroy();
 	}
-	if (bShowClear && PortalTraveler.IsValid() && PortalTraveler == LocalPawn)
+	if (bShowClear && !bBadEnding && PortalTraveler.IsValid() && PortalTraveler == LocalPawn)
 	{
 		KeepRealityPresentation(true);
 	}

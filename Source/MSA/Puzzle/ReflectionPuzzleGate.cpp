@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "LightMirror.h"
+#include "MSA/MSAPlayerController.h"
 #include "Net/UnrealNetwork.h"
 
 namespace
@@ -47,6 +48,15 @@ void AReflectionPuzzleGate::EvaluateHit(const FHitResult& Hit, TConstArrayView<c
 	bIsOpen = true;
 	OnRep_IsOpen();
 	ForceNetUpdate();
+
+	const FText Message = NSLOCTEXT("ReflectionPuzzle", "GateOpened", "어디선가 무언가 열리는 소리가 들렸다.");
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AMSAPlayerController* Player = Cast<AMSAPlayerController>(It->Get()))
+		{
+			Player->ClientShowDrawerNotification(Message, EPlayerWorld::Unassigned);
+		}
+	}
 }
 
 bool AReflectionPuzzleGate::TryGuideBeam(TConstArrayView<const AActor*> PathMirrors, const FVector& Start,

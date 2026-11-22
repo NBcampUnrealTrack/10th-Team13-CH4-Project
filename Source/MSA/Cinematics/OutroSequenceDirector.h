@@ -34,7 +34,8 @@ class UOutroSequenceDirector : public UTickableWorldSubsystem
 	GENERATED_BODY()
 
 public:
-	bool TryPlay(FSimpleDelegate OnFinished);
+	bool TryPlay(FSimpleDelegate OnFinished, const FSoftObjectPath& BadEndingPath = FSoftObjectPath(),
+		AFinalPuzzleController* HiddenEndingPuzzle = nullptr);
 	bool OpenFinalPortal(AFinalPuzzleController& Puzzle);
 	void OnPortalTravelerArrived(APawn& Pawn);
 	virtual bool IsTickable() const override;
@@ -45,7 +46,7 @@ public:
 private:
 	UFUNCTION() void HandleFinished();
 	UFUNCTION() void HandleStopped();
-	void RequestOutroSequence(bool bForMirror);
+	void RequestOutroSequence(const FSoftObjectPath& Path);
 	void OnOutroSequenceLoaded(FSoftObjectPath Path);
 	bool StartOutro(APlayerController& Controller);
 	void HoldLocalView(APlayerController& Controller);
@@ -54,7 +55,7 @@ private:
 		const FVector& Previous, const FVector& Current);
 	void SetPortalCollisionBypass(UCapsuleComponent* Capsule);
 	void LoadRealityDecor(bool bMakeVisible = true);
-	void SwitchToRealityLighting();
+	void SwitchToRealityLighting(bool bKeepMirrorLights = false);
 	void KeepRealityPresentation(bool bReleaseMirrorDecor = false);
 	void RestoreRoomPresentation();
 	void FinishPlayback(bool bShowClear, bool bCompleted);
@@ -76,6 +77,7 @@ private:
 	FSimpleDelegate ClearScreen;
 	FFinalPortalLayout PortalLayout;
 	TWeakObjectPtr<AFinalPuzzleController> OpenPortalPuzzle;
+	TWeakObjectPtr<AFinalPuzzleController> BadEndingPuzzle;
 	TWeakObjectPtr<ACharacter> ApproachingCharacter;
 	TWeakObjectPtr<UCapsuleComponent> BypassingCapsule;
 	FVector LastPortalPosition = FVector::ZeroVector;
@@ -86,6 +88,7 @@ private:
 	bool bClientSimulatingViewTarget = false;
 	bool bShowMouseCursor = false;
 	bool bMirror = false;
+	bool bBadEnding = false;
 	bool bRealityDecorAlreadyVisible = false;
 	bool bRealityLightingActive = false;
 	bool bPlaybackEnded = false;

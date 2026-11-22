@@ -53,6 +53,7 @@ public:
 	bool ConstrainFirstPersonView(FMinimalViewInfo& View) const;
 	bool IsUsingInteractionCamera() const;
 	bool IsFirstPersonEquipmentObstructed(const FVector& ViewLocation) const;
+	void ReleaseFinalPuzzleInput();
 	
 	// 조사 시작 시 블루프린트에 알림
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player|Inspect")
@@ -251,6 +252,10 @@ private:
 	//클라이언트의 적중 요청을 서버에서 검사
 
 	friend class UTutorialPuzzleWidget;
+	friend class AMSAPlayerController;
+
+	UFUNCTION(Server, Reliable)
+	void ServerInteractWithDiaryTarget();
 
 	UFUNCTION(Server, Reliable)
 	void ServerSubmitTutorialSymbol(ALightEmitter* Emitter, FName Symbol);
@@ -468,6 +473,8 @@ private:
 	TObjectPtr<UBookshelfInputWidget> NativeBookshelfView;
 
 	TWeakObjectPtr<AArrowBookshelfPuzzle> ServerBookshelfSession;
+	TWeakObjectPtr<AReversedMessagePuzzle> ServerReversedPuzzleSession;
+	FVector ServerReversedPuzzleInteractionPoint = FVector::ZeroVector;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UReversedMirrorClueView> CapturedBookClue;

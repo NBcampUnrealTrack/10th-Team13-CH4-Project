@@ -10,7 +10,6 @@ class APuzzleRewardDrawer;
 class UStaticMeshComponent;
 class UCameraComponent;
 class UBoxComponent;
-class UTextRenderComponent;
 
 USTRUCT()
 struct FConstellationChessState
@@ -49,6 +48,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Chess Board")
 	bool IsSolved() const;
+	FText GetStatusPrompt() const;
 
 	//플레이어 화면 기준으로 한칸 이동 X: 행 Y: 열
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Chess Board")
@@ -107,10 +107,6 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chess Board|Camera",
 		meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCameraComponent> TopViewCamera;
-
-	//탑뷰에 해금 상태와 경로 판정 결과를 표시
-	UPROPERTY(VisibleAnywhere, Category = "Chess Board|Camera")
-	TObjectPtr<UTextRenderComponent> ResultText;
 
 	//Tile0-0부터 Tile7-7까지 행 순서대로 저장
 	UPROPERTY(Transient)

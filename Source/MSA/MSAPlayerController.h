@@ -10,6 +10,10 @@
 #include "MSAPlayerController.generated.h"
 
 
+class AFinalPuzzleController;
+class UDiaryStoryWidget;
+class ULevelSequence;
+
 UCLASS()
 class MSA_API AMSAPlayerController : public APlayerController
 {
@@ -29,6 +33,12 @@ public:
 	void GiveTestLenses();
 	void ShowClearNotification(TSubclassOf<class UUserWidget> WidgetClass);
 	void HideClearNotification();
+	bool HasDiaryOverlay() const { return DiaryOverlay != nullptr; }
+	void StartDiaryEnding(AFinalPuzzleController& Puzzle, const TSoftObjectPtr<ULevelSequence>& Sequence);
+	UFUNCTION(Client, Reliable)
+	void ClientReadDiaryPage(uint8 PageIndex, uint8 ReadCount);
+	UFUNCTION(Client, Reliable)
+	void ClientOfferDiaryChoice(AFinalPuzzleController* Puzzle);
 	UFUNCTION(Client, Reliable)
 	void ClientShowDrawerNotification(const FText& Message, EPlayerWorld DrawerWorld);
 	virtual void PreClientTravel(
@@ -45,6 +55,16 @@ protected:
 	void OnBeforeMapTravel();
 
 private:
+	UPROPERTY()
+	TObjectPtr<UDiaryStoryWidget> DiaryOverlay;
+	bool bDiaryEndingStarted = false;
+	void ShowDiaryOverlay(UDiaryStoryWidget& Widget);
+	void CloseDiaryOverlay();
+	UFUNCTION(Server, Reliable)
+	void ServerResolveDiaryChoice(AFinalPuzzleController* Puzzle, bool bRescue);
+	UFUNCTION(Client, Reliable)
+	void ClientConfirmDiaryRescue();
+
 	TWeakObjectPtr<UUserWidget> ClearNotification;
 
 	// 테스트용 아이템 지급
