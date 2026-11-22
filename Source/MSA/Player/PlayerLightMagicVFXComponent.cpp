@@ -1,6 +1,7 @@
 #include "PlayerLightMagicVFXComponent.h"
 
 #include "../Puzzle/FinalPuzzleInteractionComponent.h"
+#include "../PvP/PostClearDuelComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -260,9 +261,10 @@ void UPlayerLightMagicVFXComponent::SetGameplayOutput(bool bEnabled)
 	}
 	if (IsLocalCaster() && bGameplayOutput != bEnabled)
 	{
+		const UPostClearDuelComponent* Duel = GetOwner()->FindComponentByClass<UPostClearDuelComponent>();
 		if (UFinalPuzzleInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UFinalPuzzleInteractionComponent>())
 		{
-			Interaction->SetLightInput(bEnabled);
+			Interaction->SetLightInput(bEnabled && (!Duel || !Duel->IsDuelMode()));
 		}
 		bGameplayOutput = bEnabled;
 	}

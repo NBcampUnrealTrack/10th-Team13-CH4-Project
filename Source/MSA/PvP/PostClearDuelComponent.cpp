@@ -1,0 +1,446 @@
+#include "PostClearDuelComponent.h"
+
+#include "../Player/ArukielCharacter.h"
+#include "../Player/PlayerLightMagicVFXComponent.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
+#include "UObject/ConstructorHelpers.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogPostClearDuel, Log, All);
+
+namespace
+{
+	constexpr float BeamRange = 1000.f;
+	constexpr float BeamTickInterval = .10f;
+	constexpr float BeamCharge = .55f;
+	constexpr float BeamTravelSpeed = 3200.f;
+	constexpr float BeamDamagePerSecond = 22.f;
+	constexpr float MeleeRange = 225.f;
+	constexpr float MeleeVerticalRange = 100.f;
+	constexpr float MeleeAimDot = .57f;
+	constexpr float MeleeWindup = .54f;
+	constexpr float MeleeCooldown = .95f;
+	constexpr float MeleeDamage = 34.f;
+	constexpr float MeleeRecovery = .73f;
+
+	FVector AimOrigin(const AArukielCharacter& Pawn)
+	{
+		const UCameraComponent* Camera = Pawn.FindComponentByClass<UCameraComponent>();
+		return Camera ? Camera->GetComponentLocation() : Pawn.GetPawnViewLocation();
+	}
+
+	bool IsLivePhase(EPostClearDuelPhase Phase)
+	{
+		return Phase == EPostClearDuelPhase::Countdown || Phase == EPostClearDuelPhase::Active;
+	}
+}
+
+UPostClearDuelComponent::UPostClearDuelComponent()
+{
+	SetIsReplicatedByDefault(true);
+	static ConstructorHelpers::FObjectFinderOptional<UAnimSequence> Blue(
+		TEXT("/Game/Player/FPSArms/Blue/AS_Blue_FPS_SmashMagic.AS_Blue_FPS_SmashMagic"));
+	static ConstructorHelpers::FObjectFinderOptional<UAnimSequence> Pink(
+		TEXT("/Game/Player/FPSArms/Pink/AS_Pink_FPS_SmashMagic.AS_Pink_FPS_SmashMagic"));
+	BlueMelee = Blue.Get();
+	PinkMelee = Pink.Get();
+}
+
+void UPostClearDuelComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UPostClearDuelComponent, State);
+}
+
+AArukielCharacter* UPostClearDuelComponent::Wizard() const
+{
+	return Cast<AArukielCharacter>(GetOwner());
+}
+
+AArukielCharacter* UPostClearDuelComponent::GetRival() const
+{
+	return IsValid(State.Rival) ? State.Rival.Get() : nullptr;
+}
+
+UPostClearDuelComponent* UPostClearDuelComponent::RivalDuel() const
+{
+	const AArukielCharacter* Rival = GetRival();
+	return Rival ? Rival->FindComponentByClass<UPostClearDuelComponent>() : nullptr;
+}
+
+bool UPostClearDuelComponent::PrepareDuel(AArukielCharacter* Rival, float CountdownEndServerTime)
+{
+	AArukielCharacter* Pawn = Wizard();
+	if (!Pawn || !Pawn->HasAuthority() || IsDuelMode() || !IsValid(Rival) || Rival == Pawn ||
+		Rival->GetWorld() != GetWorld() || !Rival->FindComponentByClass<UPostClearDuelComponent>())
+	{
+		return false;
+	}
+	State.Rival = Rival;
+	State.CountdownEndServerTime = CountdownEndServerTime;
+	State.Health = MaxHealth;
+	State.Phase = EPostClearDuelPhase::Countdown;
+	OnRep_DuelState();
+	Pawn->ForceNetUpdate();
+	return true;
+}
+
+void UPostClearDuelComponent::StartDuel()
+{
+	AArukielCharacter* Pawn = Wizard();
+	const UPostClearDuelComponent* Rival = RivalDuel();
+	if (!Pawn || !Pawn->HasAuthority() || State.Phase != EPostClearDuelPhase::Countdown ||
+		!Rival || Rival->GetRival() != Pawn || !IsLivePhase(Rival->GetPhase()))
+	{
+		return;
+	}
+	State.Phase = EPostClearDuelPhase::Active;
+	OnRep_DuelState();
+	Pawn->ForceNetUpdate();
+	UE_LOG(LogPostClearDuel, Log, TEXT("DUEL_ACTIVE %s HP=%.0f"), *GetNameSafe(Pawn), State.Health);
+}
+
+void UPostClearDuelComponent::CancelDuel()
+{
+	if (GetOwner() && GetOwner()->HasAuthority() && IsLivePhase(State.Phase))
+	{
+		FinishDuel(EPostClearDuelPhase::Cancelled);
+	}
+}
+
+void UPostClearDuelComponent::FinishDuel(EPostClearDuelPhase Result)
+{
+	ClearServerAttacks();
+	State.Phase = Result;
+	OnRep_DuelState();
+	GetOwner()->ForceNetUpdate();
+	UE_LOG(LogPostClearDuel, Log, TEXT("DUEL_RESULT %s Phase=%d HP=%.1f"), *GetNameSafe(GetOwner()),
+		static_cast<int32>(Result), State.Health);
+}
+
+void UPostClearDuelComponent::OnRep_DuelState()
+{
+	UpdateCapsuleVisibilityResponse();
+	if (!IsDuelActive())
+	{
+		StopLocalBeam();
+		RestoreMeleeAnimation();
+	}
+}
+
+void UPostClearDuelComponent::UpdateCapsuleVisibilityResponse()
+{
+	AArukielCharacter* Pawn = Wizard();
+	UCapsuleComponent* Capsule = Pawn ? Pawn->GetCapsuleComponent() : nullptr;
+	if (!Capsule)
+	{
+		return;
+	}
+	if (IsLivePhase(State.Phase) && !bVisibilityOverridden)
+	{
+		PreviousVisibilityResponse = Capsule->GetCollisionResponseToChannel(ECC_Visibility);
+		Capsule->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		bVisibilityOverridden = true;
+	}
+	else if (!IsLivePhase(State.Phase) && bVisibilityOverridden)
+	{
+		Capsule->SetCollisionResponseToChannel(ECC_Visibility, PreviousVisibilityResponse);
+		bVisibilityOverridden = false;
+	}
+}
+
+bool UPostClearDuelComponent::CanAttack() const
+{
+	const AArukielCharacter* Pawn = Wizard();
+	const AArukielCharacter* Rival = GetRival();
+	const UPostClearDuelComponent* Opponent = RivalDuel();
+	return IsDuelActive() && Pawn && Pawn->GetController() && Rival && Rival->GetController() &&
+		Opponent && Opponent->IsDuelActive() && Opponent->GetRival() == Pawn;
+}
+
+void UPostClearDuelComponent::SetBeamHeld(bool bHeld)
+{
+	AArukielCharacter* Pawn = Wizard();
+	if (!Pawn || !Pawn->IsLocallyControlled())
+	{
+		return;
+	}
+	if (!bHeld)
+	{
+		if (bLocalBeamHeld)
+		{
+			ServerSetBeamHeld(false);
+			StopLocalBeam();
+		}
+		return;
+	}
+	if (!IsDuelActive() || bLocalBeamHeld || SwingingArms.IsValid())
+	{
+		return;
+	}
+	bLocalBeamHeld = true;
+	Pawn->OnLightMagicAnimationStarted();
+	if (UPlayerLightMagicVFXComponent* Magic = Pawn->FindComponentByClass<UPlayerLightMagicVFXComponent>())
+	{
+		Magic->BeginCast();
+	}
+	ServerSetBeamHeld(true);
+}
+
+void UPostClearDuelComponent::StopLocalBeam()
+{
+	AArukielCharacter* Pawn = Wizard();
+	if (!Pawn || !bLocalBeamHeld)
+	{
+		return;
+	}
+	bLocalBeamHeld = false;
+	if (UPlayerLightMagicVFXComponent* Magic = Pawn->FindComponentByClass<UPlayerLightMagicVFXComponent>())
+	{
+		Magic->EndCast();
+	}
+	if (Pawn->IsLocallyControlled())
+	{
+		Pawn->OnLightMagicAnimationStopped();
+	}
+}
+
+void UPostClearDuelComponent::ServerSetBeamHeld_Implementation(bool bHeld)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	if (!bHeld)
+	{
+		bServerBeamHeld = false;
+		GetWorld()->GetTimerManager().ClearTimer(BeamTimer);
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!CanAttack() || Now < NextBeamAt)
+	{
+		ClientStopBeam();
+		return;
+	}
+	if (!bServerBeamHeld)
+	{
+		bServerBeamHeld = true;
+		BeamStartedAt = Now;
+		GetWorld()->GetTimerManager().SetTimer(BeamTimer, this, &UPostClearDuelComponent::TickBeamDamage,
+			BeamTickInterval, true, BeamCharge);
+	}
+}
+
+void UPostClearDuelComponent::ClientStopBeam_Implementation()
+{
+	StopLocalBeam();
+}
+
+void UPostClearDuelComponent::TickBeamDamage()
+{
+	if (!bServerBeamHeld || !CanAttack())
+	{
+		ClearServerAttacks();
+		ClientStopBeam();
+		return;
+	}
+	AArukielCharacter& Pawn = *Wizard();
+	const FVector Start = AimOrigin(Pawn);
+	const FVector End = Start + Pawn.GetBaseAimRotation().Vector() * BeamRange;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(PostClearDuelBeam), false, &Pawn);
+	FHitResult Hit;
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Query) || Hit.GetActor() != GetRival())
+	{
+		return;
+	}
+	// Damage starts when the charged light has had time to reach the contact point.
+	if (GetWorld()->GetTimeSeconds() - BeamStartedAt >= BeamCharge + Hit.Distance / BeamTravelSpeed)
+	{
+		RivalDuel()->ReceiveDuelDamage(Pawn, BeamDamagePerSecond * BeamTickInterval);
+	}
+}
+
+void UPostClearDuelComponent::TryMelee()
+{
+	const AArukielCharacter* Pawn = Wizard();
+	if (IsDuelActive() && Pawn && Pawn->IsLocallyControlled() && !bLocalBeamHeld && !SwingingArms.IsValid())
+	{
+		ServerTryMelee();
+	}
+}
+
+void UPostClearDuelComponent::ServerTryMelee_Implementation()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!CanAttack() || bServerBeamHeld || Now < NextMeleeAt)
+	{
+		return;
+	}
+	NextMeleeAt = Now + MeleeCooldown;
+	NextBeamAt = Now + MeleeRecovery;
+	ClientPlayMelee();
+	GetWorld()->GetTimerManager().SetTimer(MeleeTimer, this, &UPostClearDuelComponent::ResolveMelee, MeleeWindup, false);
+}
+
+void UPostClearDuelComponent::ResolveMelee()
+{
+	if (!CanAttack())
+	{
+		return;
+	}
+	AArukielCharacter& Pawn = *Wizard();
+	const FVector Delta = GetRival()->GetActorLocation() - Pawn.GetActorLocation();
+	const FVector Facing = Pawn.GetBaseAimRotation().Vector().GetSafeNormal2D();
+	if (Delta.SizeSquared2D() > FMath::Square(MeleeRange) || FMath::Abs(Delta.Z) > MeleeVerticalRange ||
+		FVector::DotProduct(Delta.GetSafeNormal2D(), Facing) < MeleeAimDot)
+	{
+		return;
+	}
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(PostClearDuelMelee), false, &Pawn);
+	FHitResult Hit;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, AimOrigin(Pawn), GetRival()->GetActorLocation(), ECC_Visibility, Query) &&
+		Hit.GetActor() == GetRival())
+	{
+		UE_LOG(LogPostClearDuel, Log, TEXT("DUEL_MELEE_HIT %s -> %s"), *Pawn.GetName(), *GetNameSafe(GetRival()));
+		RivalDuel()->ReceiveDuelDamage(Pawn, MeleeDamage);
+	}
+}
+
+void UPostClearDuelComponent::ReceiveDuelDamage(AArukielCharacter& Attacker, float Amount)
+{
+	if (!GetOwner()->HasAuthority() || !IsDuelActive() || GetRival() != &Attacker)
+	{
+		return;
+	}
+	State.Health = FMath::Max(0.f, State.Health - Amount);
+	GetOwner()->ForceNetUpdate();
+	if (State.Health <= 0.f)
+	{
+		UPostClearDuelComponent* Winner = RivalDuel();
+		FinishDuel(EPostClearDuelPhase::Defeat);
+		if (Winner && Winner->IsDuelActive())
+		{
+			Winner->FinishDuel(EPostClearDuelPhase::Victory);
+		}
+	}
+}
+
+void UPostClearDuelComponent::ClientPlayMelee_Implementation()
+{
+	if (IsDuelActive())
+	{
+		PlayMeleeAnimation();
+	}
+}
+
+void UPostClearDuelComponent::PlayMeleeAnimation()
+{
+	RestoreMeleeAnimation();
+	TInlineComponentArray<USkeletalMeshComponent*> Meshes(GetOwner());
+	for (USkeletalMeshComponent* Mesh : Meshes)
+	{
+		const USkeletalMesh* Asset = Mesh->GetSkeletalMeshAsset();
+		if (!Asset || !Mesh->GetName().StartsWith(TEXT("FPSArms")))
+		{
+			continue;
+		}
+		UAnimSequence* Sequence = nullptr;
+		for (UAnimSequence* Candidate : {BlueMelee.Get(), PinkMelee.Get()})
+		{
+			if (Candidate && Candidate->GetSkeleton() == Asset->GetSkeleton())
+			{
+				Sequence = Candidate;
+				break;
+			}
+		}
+		if (!Sequence)
+		{
+			continue;
+		}
+		PreviousArmsMode = Mesh->GetAnimationMode();
+		if (UAnimSingleNodeInstance* Instance = Mesh->GetSingleNodeInstance())
+		{
+			PreviousArmsAnimation = Instance->GetCurrentAsset();
+			PreviousArmsTime = Instance->GetCurrentTime();
+			PreviousArmsRate = Instance->GetPlayRate();
+			bPreviousArmsPlaying = Instance->IsPlaying();
+			bPreviousArmsLooping = Instance->IsLooping();
+			bPreviousArmsReverse = Instance->IsReverse();
+		}
+		SwingingArms = Mesh;
+		Mesh->PlayAnimation(Sequence, false);
+		if (UAnimSingleNodeInstance* Swing = Mesh->GetSingleNodeInstance())
+		{
+			Swing->SetReverse(false);
+			Swing->SetPlayRate(1.f);
+		}
+		GetWorld()->GetTimerManager().SetTimer(RestoreArmsTimer, this,
+			&UPostClearDuelComponent::RestoreMeleeAnimation, Sequence->GetPlayLength(), false);
+		UE_LOG(LogPostClearDuel, Log, TEXT("DUEL_MELEE_ANIMATION %s %s"), *GetNameSafe(GetOwner()), *Sequence->GetName());
+		return;
+	}
+	UE_LOG(LogPostClearDuel, Warning, TEXT("Duel swing animation does not match FPS arms for %s"), *GetNameSafe(GetOwner()));
+}
+
+void UPostClearDuelComponent::RestoreMeleeAnimation()
+{
+	if (GetWorld())
+	{
+		GetWorld()->GetTimerManager().ClearTimer(RestoreArmsTimer);
+	}
+	if (USkeletalMeshComponent* Mesh = SwingingArms.Get())
+	{
+		Mesh->SetAnimationMode(static_cast<EAnimationMode::Type>(PreviousArmsMode));
+		if (PreviousArmsAnimation && PreviousArmsMode == EAnimationMode::AnimationSingleNode)
+		{
+			Mesh->PlayAnimation(PreviousArmsAnimation, bPreviousArmsLooping);
+			if (UAnimSingleNodeInstance* Instance = Mesh->GetSingleNodeInstance())
+			{
+				Instance->SetReverse(bPreviousArmsReverse);
+				Instance->SetPlayRate(PreviousArmsRate);
+				Instance->SetPosition(PreviousArmsTime, false);
+				Instance->SetPlaying(bPreviousArmsPlaying);
+			}
+		}
+	}
+	SwingingArms.Reset();
+	PreviousArmsAnimation = nullptr;
+}
+
+void UPostClearDuelComponent::ClearServerAttacks()
+{
+	bServerBeamHeld = false;
+	if (GetWorld())
+	{
+		FTimerManager& Timers = GetWorld()->GetTimerManager();
+		Timers.ClearTimer(BeamTimer);
+		Timers.ClearTimer(MeleeTimer);
+	}
+}
+
+void UPostClearDuelComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (GetOwner() && GetOwner()->HasAuthority() && GetWorld() && !GetWorld()->bIsTearingDown && IsLivePhase(State.Phase))
+	{
+		if (UPostClearDuelComponent* Opponent = RivalDuel())
+		{
+			Opponent->CancelDuel();
+		}
+	}
+	ClearServerAttacks();
+	State.Phase = EPostClearDuelPhase::Inactive;
+	OnRep_DuelState();
+	Super::EndPlay(EndPlayReason);
+}

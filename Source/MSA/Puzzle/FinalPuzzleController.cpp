@@ -510,6 +510,10 @@ void AFinalPuzzleController::ShowClearScreen()
 		if (AMSAPlayerController* PC = Cast<AMSAPlayerController>(It->Get()))
 		{
 			PC->ShowClearNotification(WidgetClass);
+			if (PC->IsLocalController() && bFinalPortalEndingStarted && IsValid(FinalPortalTraveler) && !bDiaryBadEnding)
+			{
+				PC->NotifyPostClearEnding(*this);
+			}
 		}
 	}
 }

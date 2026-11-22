@@ -1,0 +1,106 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Engine/EngineTypes.h"
+#include "TimerManager.h"
+#include "PostClearDuelComponent.generated.h"
+
+class AArukielCharacter;
+class UAnimationAsset;
+class UAnimSequence;
+class USkeletalMeshComponent;
+
+UENUM(BlueprintType)
+enum class EPostClearDuelPhase : uint8
+{
+	Inactive,
+	Countdown,
+	Active,
+	Victory,
+	Defeat,
+	Cancelled
+};
+
+USTRUCT()
+struct FPostClearDuelState
+{
+	GENERATED_BODY()
+
+	UPROPERTY() EPostClearDuelPhase Phase = EPostClearDuelPhase::Inactive;
+	UPROPERTY() TObjectPtr<AArukielCharacter> Rival;
+	UPROPERTY() float Health = 420.f;
+	UPROPERTY() float CountdownEndServerTime = 0.f;
+};
+
+/** The existing wizard only gains these combat actions when the server prepares an ending duel. */
+UCLASS(ClassGroup=(Player))
+class MSA_API UPostClearDuelComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UPostClearDuelComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	bool PrepareDuel(AArukielCharacter* Rival, float CountdownEndServerTime);
+	void StartDuel();
+	void CancelDuel();
+
+	UFUNCTION(BlueprintPure, Category="Duel") bool IsDuelMode() const { return State.Phase != EPostClearDuelPhase::Inactive; }
+	UFUNCTION(BlueprintPure, Category="Duel") bool IsDuelActive() const { return State.Phase == EPostClearDuelPhase::Active; }
+	UFUNCTION(BlueprintPure, Category="Duel") EPostClearDuelPhase GetPhase() const { return State.Phase; }
+	UFUNCTION(BlueprintPure, Category="Duel") float GetHealth() const { return State.Health; }
+	UFUNCTION(BlueprintPure, Category="Duel") float GetMaxHealth() const { return MaxHealth; }
+	UFUNCTION(BlueprintPure, Category="Duel") AArukielCharacter* GetRival() const;
+	UFUNCTION(BlueprintPure, Category="Duel") float GetCountdownEndServerTime() const { return State.CountdownEndServerTime; }
+
+	UFUNCTION(BlueprintCallable, Category="Duel") void SetBeamHeld(bool bHeld);
+	UFUNCTION(BlueprintCallable, Category="Duel") void TryMelee();
+
+protected:
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+	static constexpr float MaxHealth = 420.f;
+	AArukielCharacter* Wizard() const;
+	UPostClearDuelComponent* RivalDuel() const;
+	bool CanAttack() const;
+	void FinishDuel(EPostClearDuelPhase Result);
+	void ReceiveDuelDamage(AArukielCharacter& Attacker, float Amount);
+	void UpdateCapsuleVisibilityResponse();
+	void ClearServerAttacks();
+	void StopLocalBeam();
+	void TickBeamDamage();
+	void ResolveMelee();
+	void PlayMeleeAnimation();
+	void RestoreMeleeAnimation();
+
+	UFUNCTION() void OnRep_DuelState();
+	UFUNCTION(Server, Reliable) void ServerSetBeamHeld(bool bHeld);
+	UFUNCTION(Server, Reliable) void ServerTryMelee();
+	UFUNCTION(Client, Reliable) void ClientStopBeam();
+	UFUNCTION(Client, Reliable) void ClientPlayMelee();
+
+	UPROPERTY(ReplicatedUsing=OnRep_DuelState) FPostClearDuelState State;
+	UPROPERTY(EditDefaultsOnly, Category="Duel|Animation") TObjectPtr<UAnimSequence> BlueMelee;
+	UPROPERTY(EditDefaultsOnly, Category="Duel|Animation") TObjectPtr<UAnimSequence> PinkMelee;
+	UPROPERTY(Transient) TObjectPtr<UAnimationAsset> PreviousArmsAnimation;
+	TWeakObjectPtr<USkeletalMeshComponent> SwingingArms;
+	TEnumAsByte<ECollisionResponse> PreviousVisibilityResponse = ECR_Ignore;
+	FTimerHandle BeamTimer;
+	FTimerHandle MeleeTimer;
+	FTimerHandle RestoreArmsTimer;
+	double BeamStartedAt = 0.0;
+	double NextMeleeAt = 0.0;
+	double NextBeamAt = 0.0;
+	float PreviousArmsTime = 0.f;
+	float PreviousArmsRate = 1.f;
+	uint8 PreviousArmsMode = 0;
+	bool bPreviousArmsPlaying = false;
+	bool bPreviousArmsLooping = false;
+	bool bPreviousArmsReverse = false;
+	bool bVisibilityOverridden = false;
+	bool bLocalBeamHeld = false;
+	bool bServerBeamHeld = false;
+};
