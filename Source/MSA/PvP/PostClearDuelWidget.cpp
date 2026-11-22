@@ -138,7 +138,7 @@ void UPostClearDuelWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 		switch (Phase)
 		{
 		case EPostClearDuelPhase::Active:
-			Status->SetText(LOCTEXT("Controls", "F 길게 누르기   빛마법     ·     왼쪽 클릭   후려치기"));
+			Status->SetText(LOCTEXT("Controls", "F 길게 누르기   빛마법     ·     왼쪽 클릭   물리마법"));
 			break;
 		case EPostClearDuelPhase::Victory:
 			Status->SetText(LOCTEXT("Victory", "결투 승리"));

@@ -10,7 +10,9 @@ class AArukielCharacter;
 class UAnimationAsset;
 class UAnimMontage;
 class UAnimSequence;
+class UAudioComponent;
 class USkeletalMeshComponent;
+class USoundBase;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -73,6 +75,7 @@ private:
 	void ReceiveDuelDamage(AArukielCharacter& Attacker, float Amount);
 	void UpdateCapsuleVisibilityResponse();
 	void ClearServerAttacks();
+	void EndServerBeam();
 	void StopLocalBeam();
 	void TickBeamDamage();
 	void ResolveMelee();
@@ -80,6 +83,11 @@ private:
 	void RestoreMeleeAnimation();
 	void UpdateThirdPersonWand();
 	void StopBodyMelee();
+	void UpdatePuzzleAudio();
+	void PlaySwingAudio(float StartTime);
+	void StartBeamAudio(float StartTime);
+	void StopBeamAudio();
+	UAudioComponent* PlayCasterCue(USoundBase* Cue, float OwnerVolume, float RivalVolume, float StartTime);
 
 	UFUNCTION() void OnRep_DuelState();
 	UFUNCTION(Server, Reliable) void ServerSetBeamHeld(bool bHeld);
@@ -87,6 +95,8 @@ private:
 	UFUNCTION(Client, Reliable) void ClientStopBeam();
 	UFUNCTION(Client, Reliable) void ClientPlayMelee();
 	UFUNCTION(NetMulticast, Reliable) void MulticastPlayBodyMelee(double StartServerTime);
+	UFUNCTION(NetMulticast, Reliable) void MulticastSetBeamAudio(bool bCasting, double StartServerTime);
+	UFUNCTION(NetMulticast, Reliable) void MulticastPlayMeleeImpact(FVector_NetQuantize Contact);
 
 	UPROPERTY(ReplicatedUsing=OnRep_DuelState) FPostClearDuelState State;
 	UPROPERTY(EditDefaultsOnly, Category="Duel|Animation") TObjectPtr<UAnimSequence> BlueMelee;
@@ -94,14 +104,24 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Duel|Animation") TObjectPtr<UAnimSequence> BodyMelee;
 	UPROPERTY(EditDefaultsOnly, Category="Duel|Animation") TObjectPtr<UStaticMesh> BlueBodyWand;
 	UPROPERTY(EditDefaultsOnly, Category="Duel|Animation") TObjectPtr<UStaticMesh> PinkBodyWand;
+	UPROPERTY(EditDefaultsOnly, Category="Duel|Audio") TObjectPtr<USoundBase> SwingCue;
+	UPROPERTY(EditDefaultsOnly, Category="Duel|Audio") TObjectPtr<USoundBase> ImpactCue;
+	UPROPERTY(EditDefaultsOnly, Category="Duel|Audio") TObjectPtr<USoundBase> ChargeCue;
+	UPROPERTY(EditDefaultsOnly, Category="Duel|Audio") TObjectPtr<USoundBase> ReleaseCue;
+	UPROPERTY(EditDefaultsOnly, Category="Duel|Audio") TObjectPtr<USoundBase> SustainCue;
 	UPROPERTY(Transient) TObjectPtr<UAnimationAsset> PreviousArmsAnimation;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ThirdPersonWand;
+	UPROPERTY(Transient) TMap<TObjectPtr<UAudioComponent>, TObjectPtr<USoundBase>> PuzzleAudioSounds;
 	TWeakObjectPtr<USkeletalMeshComponent> SwingingArms;
 	TWeakObjectPtr<UAnimMontage> BodyMeleeMontage;
+	TWeakObjectPtr<UAudioComponent> ChargeAudio;
+	TWeakObjectPtr<UAudioComponent> SustainAudio;
 	TEnumAsByte<ECollisionResponse> PreviousVisibilityResponse = ECR_Ignore;
 	FTimerHandle BeamTimer;
 	FTimerHandle MeleeTimer;
 	FTimerHandle RestoreArmsTimer;
+	FTimerHandle SwingAudioTimer;
+	FTimerHandle BeamAudioTimer;
 	double BeamStartedAt = 0.0;
 	double NextMeleeAt = 0.0;
 	double NextBeamAt = 0.0;
