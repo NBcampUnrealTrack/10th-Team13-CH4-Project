@@ -41,8 +41,6 @@ namespace
 	const FName RightHand(TEXT("RightHand"));
 	const FName PinkBody(TEXT("SK_pink_chibi_texture_cleaned"));
 	const FName BodyMeleeSlot(TEXT("DefaultSlot"));
-	const FName PuzzleChargeAudioName(TEXT("MagicChargeAudio"));
-	const FName PuzzleBeamAudioName(TEXT("MagicbeamAudio"));
 	const FName CombatAudioTag(TEXT("DuelCombatAudio"));
 
 	double ServerClock(const UWorld& World)
@@ -51,12 +49,12 @@ namespace
 		return GameState ? GameState->GetServerWorldTimeSeconds() : World.GetTimeSeconds();
 	}
 
-	UAudioComponent* PlayCombatCue(AArukielCharacter& Owner, USoundBase* Cue, USceneComponent* Parent,
+	void PlayCombatCue(AArukielCharacter& Owner, USoundBase* Cue, USceneComponent* Parent,
 		const FVector& Location, bool bSpatial, float Volume, float StartTime)
 	{
 		if (!Cue || Owner.GetNetMode() == NM_DedicatedServer || StartTime >= Cue->GetDuration())
 		{
-			return nullptr;
+			return;
 		}
 
 		UAudioComponent* Audio = NewObject<UAudioComponent>(&Owner);
@@ -88,18 +86,7 @@ namespace
 		if (!Audio->IsPlaying())
 		{
 			Audio->DestroyComponent();
-			return nullptr;
 		}
-		return Audio;
-	}
-
-	void FadeCombatCue(TWeakObjectPtr<UAudioComponent>& Cue)
-	{
-		if (UAudioComponent* Playing = Cue.Get())
-		{
-			Playing->FadeOut(.08f, 0.f);
-		}
-		Cue.Reset();
 	}
 
 	FVector AimOrigin(const AArukielCharacter& Pawn)
@@ -136,17 +123,8 @@ UPostClearDuelComponent::UPostClearDuelComponent()
 		TEXT("/Game/Player/Duel/Audio/SW_Duel_PhysicalSwing.SW_Duel_PhysicalSwing"));
 	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Impact(
 		TEXT("/Game/Player/Duel/Audio/SW_Duel_PhysicalHit.SW_Duel_PhysicalHit"));
-	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Charge(
-		TEXT("/Game/Player/Duel/Audio/SW_Duel_LightCharge.SW_Duel_LightCharge"));
-	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Release(
-		TEXT("/Game/Player/Duel/Audio/SW_Duel_LightRelease.SW_Duel_LightRelease"));
-	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Sustain(
-		TEXT("/Game/Player/Duel/Audio/SW_Duel_LightSustain.SW_Duel_LightSustain"));
 	SwingCue = Swing.Get();
 	ImpactCue = Impact.Get();
-	ChargeCue = Charge.Get();
-	ReleaseCue = Release.Get();
-	SustainCue = Sustain.Get();
 }
 
 void UPostClearDuelComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -225,13 +203,11 @@ void UPostClearDuelComponent::OnRep_DuelState()
 {
 	UpdateCapsuleVisibilityResponse();
 	UpdateThirdPersonWand();
-	UpdatePuzzleAudio();
 	if (!IsDuelActive())
 	{
 		StopLocalBeam();
 		RestoreMeleeAnimation();
 		StopBodyMelee();
-		StopBeamAudio();
 		if (UWorld* World = GetWorld())
 		{
 			World->GetTimerManager().ClearTimer(SwingAudioTimer);
@@ -306,7 +282,6 @@ void UPostClearDuelComponent::StopLocalBeam()
 		return;
 	}
 	bLocalBeamHeld = false;
-	StopBeamAudio();
 	if (UPlayerLightMagicVFXComponent* Magic = Pawn->FindComponentByClass<UPlayerLightMagicVFXComponent>())
 	{
 		Magic->EndCast();
@@ -325,7 +300,8 @@ void UPostClearDuelComponent::ServerSetBeamHeld_Implementation(bool bHeld)
 	}
 	if (!bHeld)
 	{
-		EndServerBeam();
+		bServerBeamHeld = false;
+		GetWorld()->GetTimerManager().ClearTimer(BeamTimer);
 		return;
 	}
 	const double Now = GetWorld()->GetTimeSeconds();
@@ -340,7 +316,6 @@ void UPostClearDuelComponent::ServerSetBeamHeld_Implementation(bool bHeld)
 		BeamStartedAt = Now;
 		GetWorld()->GetTimerManager().SetTimer(BeamTimer, this, &UPostClearDuelComponent::TickBeamDamage,
 			BeamTickInterval, true, BeamCharge);
-		MulticastSetBeamAudio(true, ServerClock(*GetWorld()));
 	}
 }
 
@@ -483,54 +458,17 @@ void UPostClearDuelComponent::MulticastPlayBodyMelee_Implementation(double Start
 	}
 }
 
-void UPostClearDuelComponent::UpdatePuzzleAudio()
-{
-	if (!IsDuelMode())
-	{
-		for (const auto& Entry : PuzzleAudioSounds)
-		{
-			if (IsValid(Entry.Key))
-			{
-				Entry.Key->SetSound(Entry.Value);
-			}
-		}
-		PuzzleAudioSounds.Reset();
-		return;
-	}
-	if (!PuzzleAudioSounds.IsEmpty() || GetNetMode() == NM_DedicatedServer)
-	{
-		return;
-	}
-
-	// The character BP also plays charge/beam audio from the shared cast animation events.
-	for (UAudioComponent* Audio : TInlineComponentArray<UAudioComponent*>(GetOwner()))
-	{
-		if ((Audio->GetFName() == PuzzleChargeAudioName || Audio->GetFName() == PuzzleBeamAudioName) && Audio->Sound)
-		{
-			PuzzleAudioSounds.Add(Audio, Audio->Sound);
-			Audio->Stop();
-			Audio->SetSound(nullptr);
-		}
-	}
-}
-
-UAudioComponent* UPostClearDuelComponent::PlayCasterCue(USoundBase* Cue, float OwnerVolume, float RivalVolume, float StartTime)
+void UPostClearDuelComponent::PlaySwingAudio(float StartTime)
 {
 	AArukielCharacter* Pawn = Wizard();
 	if (!Pawn)
 	{
-		return nullptr;
+		return;
 	}
 
 	const bool bLocal = Pawn->IsLocallyControlled();
 	USceneComponent* Emitter = IsValid(ThirdPersonWand) ? ThirdPersonWand.Get() : Pawn->GetRootComponent();
-	return PlayCombatCue(*Pawn, Cue, Emitter, Pawn->GetActorLocation(), !bLocal,
-		bLocal ? OwnerVolume : RivalVolume, StartTime);
-}
-
-void UPostClearDuelComponent::PlaySwingAudio(float StartTime)
-{
-	PlayCasterCue(SwingCue, .56f, .72f, StartTime);
+	PlayCombatCue(*Pawn, SwingCue, Emitter, Pawn->GetActorLocation(), !bLocal, bLocal ? .56f : .72f, StartTime);
 }
 
 void UPostClearDuelComponent::MulticastPlayMeleeImpact_Implementation(FVector_NetQuantize Contact)
@@ -539,46 +477,6 @@ void UPostClearDuelComponent::MulticastPlayMeleeImpact_Implementation(FVector_Ne
 	{
 		PlayCombatCue(*Pawn, ImpactCue, nullptr, Contact, true, .72f, 0.f);
 	}
-}
-
-void UPostClearDuelComponent::MulticastSetBeamAudio_Implementation(bool bCasting, double StartServerTime)
-{
-	StopBeamAudio();
-	const AArukielCharacter* Pawn = Wizard();
-	if (!bCasting || !IsDuelActive() || !Pawn || GetNetMode() == NM_DedicatedServer ||
-		(Pawn->IsLocallyControlled() && !bLocalBeamHeld))
-	{
-		return;
-	}
-
-	const float Elapsed = static_cast<float>(FMath::Max(0., ServerClock(*GetWorld()) - StartServerTime));
-	if (Elapsed < BeamCharge)
-	{
-		ChargeAudio = PlayCasterCue(ChargeCue, .48f, .60f, Elapsed);
-		GetWorld()->GetTimerManager().SetTimer(BeamAudioTimer,
-			FTimerDelegate::CreateUObject(this, &UPostClearDuelComponent::StartBeamAudio, 0.f), BeamCharge - Elapsed, false);
-	}
-	else
-	{
-		StartBeamAudio(Elapsed - BeamCharge);
-	}
-}
-
-void UPostClearDuelComponent::StartBeamAudio(float StartTime)
-{
-	FadeCombatCue(ChargeAudio);
-	PlayCasterCue(ReleaseCue, .55f, .70f, StartTime);
-	SustainAudio = PlayCasterCue(SustainCue, .37f, .46f, 0.f);
-}
-
-void UPostClearDuelComponent::StopBeamAudio()
-{
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(BeamAudioTimer);
-	}
-	FadeCombatCue(ChargeAudio);
-	FadeCombatCue(SustainAudio);
 }
 
 void UPostClearDuelComponent::StopBodyMelee()
@@ -708,24 +606,12 @@ void UPostClearDuelComponent::RestoreMeleeAnimation()
 
 void UPostClearDuelComponent::ClearServerAttacks()
 {
-	EndServerBeam();
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(MeleeTimer);
-	}
-}
-
-void UPostClearDuelComponent::EndServerBeam()
-{
-	const bool bWasHeld = bServerBeamHeld;
 	bServerBeamHeld = false;
-	if (UWorld* World = GetWorld())
+	if (GetWorld())
 	{
-		World->GetTimerManager().ClearTimer(BeamTimer);
-		if (bWasHeld && GetOwner()->HasAuthority() && !World->bIsTearingDown)
-		{
-			MulticastSetBeamAudio(false, 0.);
-		}
+		FTimerManager& Timers = GetWorld()->GetTimerManager();
+		Timers.ClearTimer(BeamTimer);
+		Timers.ClearTimer(MeleeTimer);
 	}
 }
 
