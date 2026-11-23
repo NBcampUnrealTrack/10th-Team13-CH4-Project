@@ -44,6 +44,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Player|Final Puzzle")
 	TObjectPtr<class UFinalPuzzleInteractionComponent> FinalPuzzleInteraction;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Player|Post-clear Duel")
+	TObjectPtr<class UPostClearDuelComponent> PostClearDuel;
+
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;

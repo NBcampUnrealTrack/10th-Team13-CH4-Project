@@ -13,6 +13,7 @@
 class AFinalPuzzleController;
 class UDiaryStoryWidget;
 class ULevelSequence;
+class UPostClearDuelWidget;
 
 UCLASS()
 class MSA_API AMSAPlayerController : public APlayerController
@@ -33,6 +34,9 @@ public:
 	void GiveTestLenses();
 	void ShowClearNotification(TSubclassOf<class UUserWidget> WidgetClass);
 	void HideClearNotification();
+	void NotifyPostClearEnding(AFinalPuzzleController& Puzzle);
+	UFUNCTION(Client, Reliable)
+	void ClientShowPostClearDuel();
 	bool HasDiaryOverlay() const { return DiaryOverlay != nullptr; }
 	void StartDiaryEnding(AFinalPuzzleController& Puzzle, const TSoftObjectPtr<ULevelSequence>& Sequence);
 	UFUNCTION(Client, Reliable)
@@ -49,6 +53,7 @@ public:
 
 protected:
 	virtual void SetupInputComponent() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void UpdateCameraManager(float DeltaSeconds) override;
 	virtual void UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& HiddenComponents) override;
 	UFUNCTION(BlueprintImplementableEvent, Category = "Lobby")
@@ -66,6 +71,12 @@ private:
 	void ClientConfirmDiaryRescue();
 
 	TWeakObjectPtr<UUserWidget> ClearNotification;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPostClearDuelWidget> PostClearDuelOverlay;
+	void ClosePostClearDuelOverlay();
+	UFUNCTION(Server, Reliable)
+	void ServerAcknowledgePostClearEnding(AFinalPuzzleController* Puzzle);
 
 	// 테스트용 아이템 지급
 	UFUNCTION(Server, Reliable)

@@ -2,6 +2,7 @@
 #include "PlayerLightMagicVFXComponent.h"
 #include "../Puzzle/FinalPuzzleInteractionComponent.h"
 #include "../Puzzle/FinalPuzzleController.h"
+#include "../PvP/PostClearDuelComponent.h"
 #include "../Environment/TornDiaryPage.h"
 
 #include "Camera/CameraActor.h"
@@ -50,6 +51,7 @@ AArukielCharacter::AArukielCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	FinalPuzzleInteraction = CreateDefaultSubobject<UFinalPuzzleInteractionComponent>(TEXT("FinalPuzzleInteraction"));
+	PostClearDuel = CreateDefaultSubobject<UPostClearDuelComponent>(TEXT("PostClearDuel"));
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationRoll = false;
@@ -112,6 +114,9 @@ void AArukielCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	{
 		return;
 	}
+
+	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, PostClearDuel.Get(),
+		&UPostClearDuelComponent::TryMelee).bConsumeInput = false;
 
 	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent);
 	APlayerController* LocalController = Cast<APlayerController>(GetController());
@@ -531,6 +536,10 @@ void AArukielCharacter::Look(const FInputActionValue& Value)
 }
 
 void AArukielCharacter::Interact() {
+	if (PostClearDuel->IsDuelMode())
+	{
+		return;
+	}
 	if (const AMSAPlayerController* PC = Cast<AMSAPlayerController>(GetController()); PC && PC->HasDiaryOverlay())
 	{
 		return;
@@ -829,6 +838,12 @@ void AArukielCharacter::StartLightMagic(){
 		return;
 	}
 
+	if (PostClearDuel->IsDuelMode())
+	{
+		PostClearDuel->SetBeamHeld(true);
+		return;
+	}
+
 	if (bIsLightMagicActive || bIsInspecting || bIsControllingGlobe || bIsControllingChessBoard || FinalPuzzleInteraction->IsViewingLens()){
 		return;
 	}
@@ -850,6 +865,12 @@ void AArukielCharacter::StartLightMagic(){
 }
 
 void AArukielCharacter::StopLightMagic(){
+	if (PostClearDuel->IsDuelMode() && !bIsLightMagicActive)
+	{
+		PostClearDuel->SetBeamHeld(false);
+		return;
+	}
+
 	if (UPlayerLightMagicVFXComponent* MagicVFX = FindComponentByClass<UPlayerLightMagicVFXComponent>())
 	{
 		MagicVFX->EndCast();
@@ -1137,7 +1158,7 @@ void AArukielCharacter::UpdateInteractionPrompt()
 		PromptText = ControlledChessBoard->GetStatusPrompt();
 		bShouldShow = !PromptText.IsEmpty();
 	}
-	else if (!bIsBusy)
+	else if (!bIsBusy && !PostClearDuel->IsDuelMode())
 	{
 		const FVector Start = FirstPersonCamera->GetComponentLocation();
 		const FVector End =

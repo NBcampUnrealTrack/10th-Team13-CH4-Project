@@ -17,6 +17,8 @@
 #include "Containers/Ticker.h"
 #include "EngineUtils.h"
 #include "Player/ArukielCharacter.h"
+#include "PvP/PostClearDuelSubsystem.h"
+#include "PvP/PostClearDuelWidget.h"
 
 
 void AMSAPlayerController::RequestSwapRoles()
@@ -171,6 +173,59 @@ void AMSAPlayerController::HideClearNotification()
     ClearNotification.Reset();
 }
 
+void AMSAPlayerController::NotifyPostClearEnding(AFinalPuzzleController& Puzzle)
+{
+    if (IsLocalController())
+    {
+        ServerAcknowledgePostClearEnding(&Puzzle);
+    }
+}
+
+void AMSAPlayerController::ServerAcknowledgePostClearEnding_Implementation(AFinalPuzzleController* Puzzle)
+{
+    UWorld* World = GetWorld();
+    if (UPostClearDuelSubsystem* Duel = World && IsValid(Puzzle) ? World->GetSubsystem<UPostClearDuelSubsystem>() : nullptr)
+    {
+        Duel->AcknowledgeEnding(*this, *Puzzle);
+    }
+}
+
+void AMSAPlayerController::ClientShowPostClearDuel_Implementation()
+{
+    if (!IsLocalController() || PostClearDuelOverlay)
+    {
+        return;
+    }
+
+    if (AArukielCharacter* Wizard = Cast<AArukielCharacter>(GetPawn()))
+    {
+        Wizard->ReleaseFinalPuzzleInput();
+    }
+    HideClearNotification();
+    if (UPostClearDuelWidget* Overlay = CreateWidget<UPostClearDuelWidget>(this))
+    {
+        if (Overlay->AddToPlayerScreen(110))
+        {
+            PostClearDuelOverlay = Overlay;
+        }
+    }
+}
+
+void AMSAPlayerController::ClosePostClearDuelOverlay()
+{
+    if (PostClearDuelOverlay)
+    {
+        PostClearDuelOverlay->RemoveFromParent();
+        PostClearDuelOverlay = nullptr;
+    }
+}
+
+void AMSAPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    ClosePostClearDuelOverlay();
+    Super::EndPlay(EndPlayReason);
+}
+
 void AMSAPlayerController::ConfirmWorldRole(EPlayerWorld DesiredWorld)
 {
     if (IsLocalController())
@@ -225,6 +280,7 @@ void AMSAPlayerController::PreClientTravel(
     if (IsLocalController())
     {
         CloseDiaryOverlay();
+        ClosePostClearDuelOverlay();
         OnBeforeMapTravel();
     }
 
